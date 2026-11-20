@@ -241,13 +241,40 @@ SCM_API ValueT scm_make_lightuserdata(VM* vm, void* p);   // wrap a raw pointer 
 SCM_API bool    scm_is_lightuserdata(VM* vm, ValueT* p);  // type predicate
 SCM_API void*   scm_to_lightuserdata(VM* vm, ValueT* p);  // unwrap; raises an error on non-lightuserdata
 
-// ---------- full userdata (GC-owned pointer with destructor) ----------
+// ---------- full userdata (GC-owned pointer with destructor + metatable) ----------
 // Hands `p` to the VM: when the value becomes unreachable the GC calls
-// dtor(p) (if non-null) once, then reclaims the wrapper.  After the call the
-// embedder must not free `p` or keep using it.
+// dtor(p) (if non-null) once, then reclaims the wrapper.  After the call
+// the embedder must not free `p` or keep using it.
+//
+// Like Lua's Udata, each full userdata carries a GC-managed metatable (a
+// hash-table, initially none).  It provides type identity by object identity:
+// scm_check_userdata / scm_test_userdata compare against a *named* metatable
+// registered under `name`, exactly like luaL_checkudata / luaL_testudata.
+// The metatable may also carry __name (used by tostring/typename) and
+// __index / __newindex (field access + method dispatch).
 SCM_API ValueT scm_make_userdata(VM* vm, void* p, UserDataDtor dtor);
 SCM_API bool    scm_is_userdata(VM* vm, ValueT* p);  // type predicate
-SCM_API void*   scm_to_userdata(VM* vm, ValueT* p);  // unwrap; raises an error on non-userdata
+SCM_API void*   scm_to_userdata(VM* vm, ValueT* p);  // unwrap; raises on a non-userdata (no type check)
+
+// Named metatables, stored in the VM registry (like Lua's registry[tname]).
+// new: create-and-register on first call, return the existing one afterwards,
+//      and set __name = name when first created.
+// get: look up by name, return null when absent.
+SCM_API ValueT scm_new_usermetatable(VM* vm, const char* name);
+SCM_API ValueT scm_get_usermetatable(VM* vm, const char* name);
+
+// Per-userdata metatable access (like lua_setmetatable / lua_getmetatable).
+// Passing a null/undefined mt clears it.  Returns null when the value is not
+// a userdata.
+SCM_API void   scm_set_userdata_metatable(VM* vm, ValueT* ud, ValueT* mt);
+SCM_API ValueT scm_get_userdata_metatable(VM* vm, ValueT* ud);
+
+// Type-checked unwrap: compare the userdata's metatable against the named
+// metatable by identity.  check raises on mismatch, test returns NULL.
+SCM_API void*  scm_check_userdata(VM* vm, ValueT* p, const char* name);
+SCM_API void*  scm_test_userdata(VM* vm, ValueT* p, const char* name);
+// Display name from metatable.__name, or "userdata" (static, never GC'd).
+SCM_API const char* scm_userdata_typename(VM* vm, ValueT* p);
 
 // ---------- value -> string (write semantics) ----------
 // Result is a Scheme string.  The returned pointer is

@@ -5,10 +5,13 @@
 
 #include "vm.h"
 #include <string>
+#include <string.h>   // strcmp, for full-userdata tag matching
 
 namespace Scheme {
 
 // ---------- internals ----------
+
+static const char* errstr(VM* vm, const char* buf, int len);
 
 // Turn a finished message into the char* thrown to pcall/xpcall.  The string
 // is non-interned (ninstrintern, the same path scm_errv uses) and parked in
@@ -730,7 +733,7 @@ const char* scm_typename(VM* vm, ValueT* p)
   if (isarray(p)) return "vector";
   if (ishashtable(p)) return "hash-table";
   if (isbytevector(p)) return "bytevector";
-  if (isuserdata(p)) return "userdata";
+  if (isuserdata(p)) return scm_userdata_typename(vm, p);
   if (isclosure(p)) return "closure";
   if (isvaluesobj(p)) return "values";
   if (isvoid(p)) return "void";
@@ -763,7 +766,7 @@ void* scm_to_lightuserdata(VM* vm, ValueT* p)
   return lightuserdataptr(p);
 }
 
-// ---------- full userdata (GC-owned pointer with destructor) ----------
+// ---------- full userdata (GC-owned pointer with destructor + metatable) ----------
 
 ValueT scm_make_userdata(VM* vm, void* p, UserDataDtor dtor)
 {
@@ -786,6 +789,83 @@ void* scm_to_userdata(VM* vm, ValueT* p)
     return NULL;
   }
   return userdataref(p)->ptr;
+}
+
+ValueT scm_new_usermetatable(VM* vm, const char* name)
+{
+  ValueT v = scm_registry_get(vm, name);
+  if (ishashtable(&v)) return v;  /* already registered (luaL_newmetatable) */
+  ValueT mt = scm_make_table(vm);
+  Sgcvar1(vm, keep);
+  *keep = mt;  /* protect across the string allocations below */
+  ValueT namekey, nameval;
+  setstr(&namekey, vm->strintern("__name", 6));
+  setstr(&nameval, vm->strintern(name, (int)strlen(name)));
+  hashtableref(keep)->set(vm, &namekey, &nameval);
+  scm_registry_set(vm, name, mt);
+  return mt;
+}
+
+ValueT scm_get_usermetatable(VM* vm, const char* name)
+{
+  return scm_registry_get(vm, name);
+}
+
+void scm_set_userdata_metatable(VM* vm, ValueT* ud, ValueT* mt)
+{
+  if (!ud || !isuserdata(ud)) { typeerr(vm, ud, "userdata"); return; }
+  UserDataObj* o = userdataref(ud);
+  if (mt && (isnull(mt) || isundefined(mt))) setnull(&o->metatable);
+  else if (mt) o->metatable = *mt;
+  else setnull(&o->metatable);
+  GC(vm)->checkBarrier(o);  /* old-to-new ref: inform the write barrier */
+}
+
+ValueT scm_get_userdata_metatable(VM* vm, ValueT* ud)
+{
+  if (!ud || !isuserdata(ud)) { typeerr(vm, ud, "userdata"); return *Snullref; }
+  return userdataref(ud)->metatable;
+}
+
+// Compare by identity, like Lua's luaL_testudata: the userdata's metatable
+// must be the very same object as registry[name].  SCM::eqp compares ref
+// types by refp() pointer identity (vm.cpp:1046).
+static void* userdata_test_by_name(VM* vm, ValueT* p, const char* name)
+{
+  if (!p || !isuserdata(p)) return NULL;
+  ValueT want = scm_registry_get(vm, name);
+  if (!ishashtable(&want)) return NULL;
+  UserDataObj* ud = userdataref(p);
+  if (isnull(&ud->metatable)) return NULL;
+  return SCM::eqp(&ud->metatable, &want) ? ud->ptr : NULL;
+}
+
+void* scm_test_userdata(VM* vm, ValueT* p, const char* name)
+{
+  return userdata_test_by_name(vm, p, name);
+}
+
+void* scm_check_userdata(VM* vm, ValueT* p, const char* name)
+{
+  void* r = userdata_test_by_name(vm, p, name);
+  if (!r) typeerr(vm, p, name);
+  return r;
+}
+
+const char* scm_userdata_typename(VM* vm, ValueT* p)
+{
+  if (p && isuserdata(p))
+  {
+    UserDataObj* ud = userdataref(p);
+    if (ishashtable(&ud->metatable))
+    {
+      ValueT namekey;
+      setstr(&namekey, vm->strintern("__name", 6));
+      ValueT* slot = hashtableref(&ud->metatable)->get(&namekey);
+      if (slot && isstr(slot)) return strref(slot)->str;
+    }
+  }
+  return "userdata";
 }
 
 // ---------- value -> string ----------

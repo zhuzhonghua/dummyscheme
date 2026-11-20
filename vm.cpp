@@ -225,6 +225,11 @@ void RefObject::finz(VM* vm)
   vm->free(this, size);
 }
 
+void UserDataObj::visit(VM* vm)
+{
+  Check(metatable);
+}
+
 void UserDataObj::finz(VM* vm)
 {
   if (dtor)
@@ -4098,8 +4103,20 @@ void VM::printvalue0(OutputPortObj* oport, ValueT* val, bool stripanno)
     break;
   }
   case VT_REF_USERDATA: {
-    char buf[40] = {0};
-    snprintf(buf, sizeof(buf), "#<userdata %p>", userdataref(val)->ptr);
+    char buf[96] = {0};
+    UserDataObj* ud = userdataref(val);
+    const char* name = NULL;
+    if (ishashtable(&ud->metatable))
+    {
+      ValueT namekey;
+      setstr(&namekey, this->strintern("__name", 6));
+      ValueT* slot = hashtableref(&ud->metatable)->get(&namekey);
+      if (slot && isstr(slot)) name = strref(slot)->str;
+    }
+    if (name)
+      snprintf(buf, sizeof(buf), "#<%s %p>", name, ud->ptr);
+    else
+      snprintf(buf, sizeof(buf), "#<userdata %p>", ud->ptr);
     oport->writestr(buf);
     break;
   }
