@@ -225,6 +225,13 @@ void RefObject::finz(VM* vm)
   vm->free(this, size);
 }
 
+void UserDataObj::finz(VM* vm)
+{
+  if (dtor)
+    dtor(ptr);
+  RefObject::finz(vm);
+}
+
 void PairObj::finz(VM* vm)
 {
   Cache(vm)->addref(this);
@@ -4087,6 +4094,12 @@ void VM::printvalue0(OutputPortObj* oport, ValueT* val, bool stripanno)
   case VT_LIGHTUSERDATA: {
     char buf[40] = {0};
     snprintf(buf, sizeof(buf), "#<lightuserdata %p>", lightuserdataptr(val));
+    oport->writestr(buf);
+    break;
+  }
+  case VT_REF_USERDATA: {
+    char buf[40] = {0};
+    snprintf(buf, sizeof(buf), "#<userdata %p>", userdataref(val)->ptr);
     oport->writestr(buf);
     break;
   }

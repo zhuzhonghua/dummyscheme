@@ -241,6 +241,14 @@ SCM_API ValueT scm_make_lightuserdata(VM* vm, void* p);   // wrap a raw pointer 
 SCM_API bool    scm_is_lightuserdata(VM* vm, ValueT* p);  // type predicate
 SCM_API void*   scm_to_lightuserdata(VM* vm, ValueT* p);  // unwrap; raises an error on non-lightuserdata
 
+// ---------- full userdata (GC-owned pointer with destructor) ----------
+// Hands `p` to the VM: when the value becomes unreachable the GC calls
+// dtor(p) (if non-null) once, then reclaims the wrapper.  After the call the
+// embedder must not free `p` or keep using it.
+SCM_API ValueT scm_make_userdata(VM* vm, void* p, UserDataDtor dtor);
+SCM_API bool    scm_is_userdata(VM* vm, ValueT* p);  // type predicate
+SCM_API void*   scm_to_userdata(VM* vm, ValueT* p);  // unwrap; raises an error on non-userdata
+
 // ---------- value -> string (write semantics) ----------
 // Result is a Scheme string.  The returned pointer is
 // valid only until the next scm_tostring call (the result is kept in the registry

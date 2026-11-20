@@ -730,6 +730,7 @@ const char* scm_typename(VM* vm, ValueT* p)
   if (isarray(p)) return "vector";
   if (ishashtable(p)) return "hash-table";
   if (isbytevector(p)) return "bytevector";
+  if (isuserdata(p)) return "userdata";
   if (isclosure(p)) return "closure";
   if (isvaluesobj(p)) return "values";
   if (isvoid(p)) return "void";
@@ -760,6 +761,31 @@ void* scm_to_lightuserdata(VM* vm, ValueT* p)
     return NULL;
   }
   return lightuserdataptr(p);
+}
+
+// ---------- full userdata (GC-owned pointer with destructor) ----------
+
+ValueT scm_make_userdata(VM* vm, void* p, UserDataDtor dtor)
+{
+  ValueT out;
+  setuserdata(&out, Sr2(vm, UserDataObj, p, dtor));
+  return out;
+}
+
+bool scm_is_userdata(VM* vm, ValueT* p)
+{
+  (void)vm;
+  return p && isuserdata(p);
+}
+
+void* scm_to_userdata(VM* vm, ValueT* p)
+{
+  if (!p || !isuserdata(p))
+  {
+    typeerr(vm, p, "userdata");
+    return NULL;
+  }
+  return userdataref(p)->ptr;
 }
 
 // ---------- value -> string ----------

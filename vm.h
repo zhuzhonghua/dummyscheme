@@ -244,6 +244,10 @@ class SCompiler;
 
 struct NativeProcObj;
 
+/* Full userdata: a host-owned pointer whose lifetime the VM takes over. */
+struct UserDataObj;
+typedef void (*UserDataDtor)(void*);
+
 struct CallFrame;
 
 /* Type Ref */
@@ -263,6 +267,11 @@ struct CallFrame;
 #define islightuserdata(VT) istype(VT, VT_LIGHTUSERDATA)
 #define setlightuserdata(VT, e) ((VT)->v.p = (RefPtr)(e), (VT)->t = VT_LIGHTUSERDATA)
 #define lightuserdataptr(VT) ((void*)(VT)->v.p)
+
+/* Full userdata */
+#define isuserdata(VT) istype(VT, VT_REF_USERDATA)
+#define setuserdata(VT, e) settyperef(VT, VT_REF_USERDATA, e)
+#define userdataref(VT) toref(VT, UserDataObj*)
 
 /* LambdaObj */
 #define lambdaref(VT) toref(VT, LambdaObj*)
@@ -507,6 +516,7 @@ enum ValueTEnum {
   VT_REF_HASH,
   VT_REF_BYTEVECTOR,
   VT_REF_STACK,
+  VT_REF_USERDATA, /* GC-owned pointer + destructor; host hands over ownership */
 };
 
 union BasicNum {
@@ -862,6 +872,19 @@ struct StrObj : public RefObject {
   int hash;
 
   char str[1];
+};
+
+/* Full userdata: the pointer is owned by the VM.  `dtor` (when non-null) is
+   called once from finz(), then RefObject::finz frees the wrapper itself. */
+struct UserDataObj : public RefObject {
+  UserDataObj(void* p, UserDataDtor d): ptr(p), dtor(d) {}
+
+  virtual void finz(VM* vm);
+
+  GetSize(UserDataObj)
+
+  void* ptr;
+  UserDataDtor dtor;
 };
 
 struct PairObj : public RefObject {
