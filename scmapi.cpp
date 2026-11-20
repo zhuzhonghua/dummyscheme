@@ -794,7 +794,7 @@ void* scm_to_userdata(VM* vm, ValueT* p)
 ValueT scm_new_usermetatable(VM* vm, const char* name)
 {
   ValueT v = scm_registry_get(vm, name);
-  if (ishashtable(&v)) return v;  /* already registered (luaL_newmetatable) */
+  if (ishashtable(&v)) return v;  /* already registered */
   ValueT mt = scm_make_table(vm);
   Sgcvar1(vm, keep);
   *keep = mt;  /* protect across the string allocations below */
@@ -827,9 +827,9 @@ ValueT scm_get_userdata_metatable(VM* vm, ValueT* ud)
   return userdataref(ud)->metatable;
 }
 
-// Compare by identity, like Lua's luaL_testudata: the userdata's metatable
-// must be the very same object as registry[name].  SCM::eqp compares ref
-// types by refp() pointer identity (vm.cpp:1046).
+// Compare by identity: the userdata's metatable must be the very same object
+// as registry[name].  SCM::eqp compares ref types by refp() pointer identity
+// (vm.cpp:1046).
 static void* userdata_test_by_name(VM* vm, ValueT* p, const char* name)
 {
   if (!p || !isuserdata(p)) return NULL;

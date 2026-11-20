@@ -879,8 +879,7 @@ struct StrObj : public RefObject {
 /* Full userdata: the pointer is owned by the VM.  `dtor` (when non-null) is
    called once from finz() with the payload pointer, then RefObject::finz
    frees the wrapper.
-   `metatable` is a GC-managed HashTableObj (or null), like Lua's Udata:
-   it is traced in visit(), carried by the wrapper, and compared by identity
+   `metatable` is a GC-managed HashTableObj (or null): it is traced in visit(), carried by the wrapper, and compared by identity
    (SCM::eqp) for type checks.  It may hold __name / __index / __newindex. */
 struct UserDataObj : public RefObject {
   UserDataObj(void* p, UserDataDtor d): ptr(p), dtor(d) {}

@@ -246,24 +246,23 @@ SCM_API void*   scm_to_lightuserdata(VM* vm, ValueT* p);  // unwrap; raises an e
 // dtor(p) (if non-null) once, then reclaims the wrapper.  After the call
 // the embedder must not free `p` or keep using it.
 //
-// Like Lua's Udata, each full userdata carries a GC-managed metatable (a
-// hash-table, initially none).  It provides type identity by object identity:
-// scm_check_userdata / scm_test_userdata compare against a *named* metatable
-// registered under `name`, exactly like luaL_checkudata / luaL_testudata.
-// The metatable may also carry __name (used by tostring/typename) and
-// __index / __newindex (field access + method dispatch).
+// Each full userdata carries a GC-managed metatable (a hash-table, initially
+// none).  Type identity is by object identity: scm_check_userdata /
+// scm_test_userdata compare against a *named* metatable registered under
+// `name`.  The metatable may also carry __name (used by tostring/typename)
+// and __index / __newindex (field access + method dispatch).
 SCM_API ValueT scm_make_userdata(VM* vm, void* p, UserDataDtor dtor);
 SCM_API bool    scm_is_userdata(VM* vm, ValueT* p);  // type predicate
 SCM_API void*   scm_to_userdata(VM* vm, ValueT* p);  // unwrap; raises on a non-userdata (no type check)
 
-// Named metatables, stored in the VM registry (like Lua's registry[tname]).
+// Named metatables, stored in the VM registry.
 // new: create-and-register on first call, return the existing one afterwards,
 //      and set __name = name when first created.
 // get: look up by name, return null when absent.
 SCM_API ValueT scm_new_usermetatable(VM* vm, const char* name);
 SCM_API ValueT scm_get_usermetatable(VM* vm, const char* name);
 
-// Per-userdata metatable access (like lua_setmetatable / lua_getmetatable).
+// Per-userdata metatable access.
 // Passing a null/undefined mt clears it.  Returns null when the value is not
 // a userdata.
 SCM_API void   scm_set_userdata_metatable(VM* vm, ValueT* ud, ValueT* mt);
