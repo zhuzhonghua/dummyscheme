@@ -268,6 +268,12 @@ SCM_API ValueT scm_get_usermetatable(VM* vm, const char* name);
 SCM_API void   scm_set_userdata_metatable(VM* vm, ValueT* ud, ValueT* mt);
 SCM_API ValueT scm_get_userdata_metatable(VM* vm, ValueT* ud);
 
+// One GC-tracked value slot per userdata, for host-associated script state.
+// Any Scheme value may be stored; it is kept alive while the userdata is
+// reachable.  Null/undefined means no value.  Defaults to null.
+SCM_API void   scm_set_uservalue(VM* vm, ValueT* ud, ValueT* val);
+SCM_API ValueT scm_get_uservalue(VM* vm, ValueT* ud);
+
 // Type-checked unwrap: compare the userdata's metatable against the named
 // metatable by identity.  check raises on mismatch, test returns NULL.
 SCM_API void*  scm_check_userdata(VM* vm, ValueT* p, const char* name);

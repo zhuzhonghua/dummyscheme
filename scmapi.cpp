@@ -827,6 +827,21 @@ ValueT scm_get_userdata_metatable(VM* vm, ValueT* ud)
   return userdataref(ud)->metatable;
 }
 
+void scm_set_uservalue(VM* vm, ValueT* ud, ValueT* val)
+{
+  if (!ud || !isuserdata(ud)) { typeerr(vm, ud, "userdata"); return; }
+  UserDataObj* o = userdataref(ud);
+  if (!val || isnull(val) || isundefined(val)) setnull(&o->uservalue);
+  else o->uservalue = *val;
+  GC(vm)->checkBarrier(o);
+}
+
+ValueT scm_get_uservalue(VM* vm, ValueT* ud)
+{
+  if (!ud || !isuserdata(ud)) { typeerr(vm, ud, "userdata"); return *Snullref; }
+  return userdataref(ud)->uservalue;
+}
+
 // Compare by identity: the userdata's metatable must be the very same object
 // as registry[name].  SCM::eqp compares ref types by refp() pointer identity
 // (vm.cpp:1046).

@@ -228,6 +228,7 @@ void RefObject::finz(VM* vm)
 void UserDataObj::visit(VM* vm)
 {
   Check(metatable);
+  Check(uservalue);
 }
 
 void UserDataObj::finz(VM* vm)
