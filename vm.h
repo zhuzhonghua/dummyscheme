@@ -1793,15 +1793,15 @@ struct OutputPortObj : public RefObject {
 struct OutputPortStrObj : public OutputPortObj {
   OutputPortStrObj(VM* vm): strbuf(vm), closed(false) {}
 
-  virtual void close() {
-    if (!closed) {
-      closed = true;
-      strbuf.close();
-    }
-  }
+  /* Keep strbuf alive after close: get-output-string may read it afterwards.
+     The buffer is released by Lbuffer's destructor when the port is collected. */
+  virtual void close() { closed = true; }
   virtual int write(VM* vm, ValueT* vt);
   virtual int writestr(const char* str, int len) { strbuf.put(str, len); return len; }
   virtual int writechar(char c) { strbuf.put(c); return c; }
+  StrObj* getstr(VM* vm) {
+    return vm->strintern(strbuf.buf ? strbuf.buf : "", strbuf.count);
+  }
 
   GetSize(OutputPortStrObj)
 

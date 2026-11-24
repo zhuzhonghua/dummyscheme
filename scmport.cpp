@@ -505,6 +505,36 @@ static ValueT scm_stub_eof_objp(VM* vm, ValueT* vt)
   return frombool(iseof(vt));
 }
 
+static ValueT scm_stub_open_input_string(VM* vm, ValueT* s)
+{
+  const static char* METHOD = "open-input-string";
+  AssertVT(vm, isstr(s), s, "%s: not a string", METHOD);
+  InputPortStrObj* iport = NULL;
+  ValueT ret;
+  setiport(&ret, iport = Sr0(vm, InputPortStrObj));
+  iport->srcstr = strref(s);
+  return ret;
+}
+
+static ValueT scm_stub_open_output_string(VM* vm)
+{
+  ValueT ret;
+  setoport(&ret, Sr1(vm, OutputPortStrObj, vm));
+  return ret;
+}
+
+static ValueT scm_stub_get_output_string(VM* vm, ValueT* port)
+{
+  const static char* METHOD = "get-output-string";
+  AssertVT(vm, isoport(port), port, "%s: not an output port", METHOD);
+  OutputPortStrObj* oport = dynamic_cast<OutputPortStrObj*>(oportref(port));
+  AssertVT(vm, oport != NULL, port, "%s: not a string output port", METHOD);
+  StrObj* str = oport->getstr(vm);
+  ValueT ret;
+  setstr(&ret, str);
+  return ret;
+}
+
 static ValueT scm_stub_read(VM* vm, ValueT* args)
 {
   const static char* METHOD = "read";
@@ -536,6 +566,9 @@ void SCMPort::init(VM* vm)
     RegCProc("current-output-port", scm_stub_current_oport),
     RegCProc("open-input-file", scm_stub_open_input_file),
     RegCProc("open-output-file", scm_stub_open_output_file),
+    RegCProc("open-input-string", scm_stub_open_input_string),
+    RegCProc("open-output-string", scm_stub_open_output_string),
+    RegCProc("get-output-string", scm_stub_get_output_string),
     RegCProc("close-input-port", scm_stub_close_input_port),
     RegCProc("close-output-port", scm_stub_close_output_port),
     RegCProc("peek-char", scm_stub_peek_char, true),
