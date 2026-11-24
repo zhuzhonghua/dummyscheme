@@ -1333,6 +1333,7 @@ enum NATIVE_COMPLEX_PROC {
   NATIVE_COMPLEX_CALL_WITH_IN_FILE,
   NATIVE_COMPLEX_CALL_WITH_OUT_FILE,
   NATIVE_COMPLEX_CALL_WITH_OUT_STR,
+  NATIVE_COMPLEX_CALL_WITH_IN_STR,
   NATIVE_COMPLEX_WITH_IN_FILE,
   NATIVE_COMPLEX_WITH_OUT_FILE,
   NATIVE_COMPLEX_FORCE,
@@ -1698,7 +1699,7 @@ struct NativeProcObj : public RefObject {
 struct InputPortObj : public RefObject {
   InputPortObj(): fname(NULL), file(NULL), size(0), n(0), eof(false) {}
 
-  void close() {
+  virtual void close() {
     if (file) {
       fclose(file);
       file = NULL;
@@ -1715,7 +1716,7 @@ struct InputPortObj : public RefObject {
   int readchar() { return n < size ? buff[n++] : fillbuff(1); }
   int nextc() { return readchar(); }
   void unreadchar(int c) { if (n > 0) n--; }
-  int fillbuff(int initn) {
+  virtual int fillbuff(int initn) {
     if (!file) return -1;
     if (eof) return -1;
 
@@ -1745,6 +1746,35 @@ struct InputPortObj : public RefObject {
 
   StrPtr fname;
   FILE* file;
+};
+
+struct InputPortStrObj : public InputPortObj {
+  InputPortStrObj(): srcpos(0), srcstr(NULL) {}
+
+  virtual void close() {
+    srcstr = NULL;
+    srcpos = 0;
+    n = 0;
+    size = 0;
+    eof = true;
+  }
+  Visit2(fname, srcstr)
+  GetSize(InputPortStrObj)
+
+  virtual int fillbuff(int initn) {
+    if (eof) return -1;
+    if (!srcstr || srcpos >= srcstr->len) {
+      eof = true;
+      return -1;
+    }
+    buff[0] = (uchar)srcstr->str[srcpos++];
+    n = initn;
+    size = 1;
+    return buff[0];
+  }
+
+  int srcpos;
+  StrPtr srcstr;
 };
 
 struct OutputPortObj : public RefObject {

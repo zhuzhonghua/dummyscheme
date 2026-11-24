@@ -476,6 +476,10 @@ static ValueT scm_stub_char_readyp(VM* vm, ValueT* args)
     return Strueref;
   if (iport->eof)
     return Strueref;
+  if (iport->file == NULL) {
+    int c = iport->peekchar();
+    return (c >= 0 || iport->eof) ? Strueref : Sfalseref;
+  }
 #if defined(SCM_PLATFORM_WINDOWS) || defined(SCM_PLATFORM_APPLE) || defined(SCM_PLATFORM_LINUX)
   if (iport->file != NULL && scm_input_ready(iport->file))
     return Strueref;
