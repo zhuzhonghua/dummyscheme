@@ -253,6 +253,20 @@
 
 (define call-with-output-to-string call-with-output-string)
 
+(define (call-with-input-file filename proc)
+  (let ((p (open-input-file filename)))
+    (dynamic-wind
+      (lambda () #t)
+      (lambda () (proc p))
+      (lambda () (close-input-port p)))))
+
+(define (call-with-output-file filename proc)
+  (let ((p (open-output-file filename)))
+    (dynamic-wind
+      (lambda () #t)
+      (lambda () (proc p))
+      (lambda () (close-output-port p)))))
+
 ;; hash-table traversal on top of the C primitive hash-table-next
 (define (hash-table-for-each proc ht)
   (let loop ((kv #f))

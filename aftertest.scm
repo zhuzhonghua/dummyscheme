@@ -1847,6 +1847,45 @@
        (call-with-output-to-string (lambda (p) (display "z" p)))
        "z")
 
+(section "24. call-with-input/output-file")
+
+(check 'cwf-read
+       (call-with-input-file wif-file (lambda (p) (read p)))
+       'hello)
+(check 'cwf-tail-let
+       (call-with-input-file wif-file (lambda (p) (let ((x (read p))) x)))
+       'hello)
+(check 'cwf-nested
+       (call-with-input-file wif-file
+         (lambda (o)
+           (list (call-with-input-file wif-file
+                   (lambda (i) (list (read o) (read i)))))))
+       '((hello hello)))
+(check 'cwf-multi
+       (call-with-values
+         (lambda ()
+           (call-with-input-file wif-file (lambda (p) (values (read p) 1))))
+         (lambda xs xs))
+       '(hello 1))
+(check 'cwf-apply
+       (apply call-with-input-file (list wif-file read))
+       'hello)
+(check 'cwf-closed
+       (let ((saved #f))
+         (call-with-input-file wif-file
+           (lambda (p) (set! saved p) (read p)))
+         (eof-object? (read-char saved)))
+       #t)
+
+(define cwf-out-file "/tmp/aftertest_cwf_out.txt")
+(check 'cwof-return
+       (call-with-output-file cwf-out-file
+         (lambda (p) (display "abc" p) 42))
+       42)
+(check 'cwof-content
+       (call-with-input-file cwf-out-file read)
+       'abc)
+
 (display "aftertest passed ") (display *npass*)
 (display " failed ") (display *nfail*)
 (newline)

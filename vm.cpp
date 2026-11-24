@@ -2072,47 +2072,6 @@ static void checkcallcc(VM* vm, CallFrame** frm, ValueT** procp, int len, CallAp
   *procp = (*frm)->base + (base - oldfrm->base);
 }
 
-static void closeiport(VM* vm, CallFrame* frm)
-{
-  ValueT* val = frm->base + 1;
-  if (!isiport(val))
-  {
-    AssertVT(vm, ispair(val), val, "internal error, not a iport in close");
-    val = Scar(val);
-    AssertVT(vm, isiport(val), val, "internal error, not a iport in close");
-  }
-  iportref(val)->close();
-}
-
-static void closeoport(VM* vm, CallFrame* frm)
-{
-  ValueT* val = frm->base + 1;
-  if (!isoport(val))
-  {
-    AssertVT(vm, ispair(val), val, "internal error, not a oport in close");
-    val = Scar(val);
-    AssertVT(vm, isoport(val), val, "internal error, not a oport in close");
-  }
-  oportref(val)->close();
-}
-
-static void closeoportstr(VM* vm, CallFrame* frm)
-{
-  ValueT* val = frm->base + 1;
-  if (!isoport(val))
-  {
-    AssertVT(vm, ispair(val), val, "internal error, not a oportstr in close");
-    val = Scar(val);
-    AssertVT(vm, isoport(val), val, "internal error, not a oportstr in close");
-  }
-  OutputPortStrObj* oport = oportstrref(val);
-  StrObj* str = vm->strintern(oport->strbuf.buf, oport->strbuf.count);
-  ValueT out;
-  setstr(&out, str);
-  G(vm)->ac0 = *frm->start = out;
-  oport->close();
-}
-
 struct CallFileInfo {
   CallFileInfo(): state(NULL), proc(NULL), file(NULL),
     argnum(0) {}
@@ -2257,62 +2216,6 @@ static void withoutputtofile(VM* vm, CallFrame* frm, ValueT* base, int* olen, Ca
     frm->env.curoport = oport;
   }
   *olen = 0;
-}
-
-static void callwithinputfile(VM* vm, CallFrame* frm, ValueT* base, int* olen, CallAppState* callstate)
-{
-  const static char* METHOD = "call-with-input-file";
-
-  ValueT* cw = stkvt(1);
-  CallFileInfo info;
-  info.state = callstate;
-  info.argnum = 1;
-  callwithfile(vm, base, *olen, &info, METHOD);
-  ValueT* proc = info.proc;
-  ValueT* file = info.file;
-  StrPtr fn = strref(file);
-  const char* filename = Ssstr(fn);
-  FILE* fhandle = fopen(filename, "r");
-  if (fhandle == NULL)
-  {
-    Print("%s: error read file %s", METHOD, filename);
-    throw "ReadError: failed to read file";
-  }
-  *stkvt(0) = proc;
-  InputPortObj* iport = NULL;
-  setiport(stkvt(1), iport = Sr0(vm, InputPortObj));
-  iport->file = fhandle;
-  iport->fname = fn;
-  callstate->unwind = &closeiport;
-  *olen = 1;
-}
-
-static void callwithoutputfile(VM* vm, CallFrame* frm, ValueT* base, int* olen, CallAppState* callstate)
-{
-  const static char* METHOD = "call-with-output-file";
-
-  ValueT* cw = stkvt(1);
-  CallFileInfo info;
-  info.state = callstate;
-  info.argnum = 1;
-  callwithfile(vm, base, *olen, &info, METHOD);
-  ValueT* proc = info.proc;
-  ValueT* file = info.file;
-  StrPtr fn = strref(file);
-  const char* filename = Ssstr(fn);
-  FILE* fhandle = fopen(filename, "w");
-  if (fhandle == NULL)
-  {
-    Print("%s: cannot create file %s", METHOD, filename);
-    throw "Error: failed ";
-  }
-  *stkvt(0) = proc;
-  OutputPortFileObj* oport = NULL;
-  setoport(stkvt(1), oport = Sr0(vm, OutputPortFileObj));
-  oport->file = fhandle;
-  oport->fname = fn;
-  callstate->unwind = &closeoport;
-  *olen = 1;
 }
 
 static PromiseObj* newpromise(VM* vm, ClosureObj* clo)
@@ -2773,14 +2676,6 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   }
   case NATIVE_COMPLEX_CALLCC: {
     checkcallcc(vm, frm, procp, *len, state);
-    return CALL_COMPLEX_RECALL;
-  }
-  case NATIVE_COMPLEX_CALL_WITH_IN_FILE: {
-    callwithinputfile(vm, *frm, *procp, len, state);
-    return CALL_COMPLEX_RECALL;
-  }
-  case NATIVE_COMPLEX_CALL_WITH_OUT_FILE: {
-    callwithoutputfile(vm, *frm, *procp, len, state);
     return CALL_COMPLEX_RECALL;
   }
   case NATIVE_COMPLEX_WITH_IN_FILE: {
@@ -3540,8 +3435,6 @@ void GlobalVM::init()
   regComplex("apply", NATIVE_COMPLEX_APPLY);
   regComplex("call-with-current-continuation", NATIVE_COMPLEX_CALLCC);
   regComplex("call/cc", NATIVE_COMPLEX_CALLCC);
-  regComplex("call-with-input-file", NATIVE_COMPLEX_CALL_WITH_IN_FILE);
-  regComplex("call-with-output-file", NATIVE_COMPLEX_CALL_WITH_OUT_FILE);
   regComplex("with-input-from-file", NATIVE_COMPLEX_WITH_IN_FILE);
   regComplex("with-output-to-file", NATIVE_COMPLEX_WITH_OUT_FILE);
   regComplex("force", NATIVE_COMPLEX_FORCE);
