@@ -237,6 +237,13 @@
 (define (call-with-values producer consumer)
   (apply consumer (%values->list (producer))))
 
+(define (call-with-input-string s proc)
+  (let ((p (open-input-string s)))
+    (dynamic-wind
+      (lambda () #t)
+      (lambda () (proc p))
+      (lambda () (close-input-port p)))))
+
 ;; hash-table traversal on top of the C primitive hash-table-next
 (define (hash-table-for-each proc ht)
   (let loop ((kv #f))

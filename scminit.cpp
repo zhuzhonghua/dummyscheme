@@ -200,6 +200,12 @@ void SCMInit::init(VM* vm)
      y)))\n\
 (define (call-with-values producer consumer)\n\
   (apply consumer (%values->list (producer))))\n\
+(define (call-with-input-string s proc)\n\
+  (let ((p (open-input-string s)))\n\
+    (dynamic-wind\n\
+      (lambda () #t)\n\
+      (lambda () (proc p))\n\
+      (lambda () (close-input-port p)))))\n\
 ;; hash-table traversal on top of the C primitive hash-table-next\n\
 (define (hash-table-for-each proc ht)\n\
   (let loop ((kv #f))\n\

@@ -2352,54 +2352,6 @@ static void callwithoutputstr(VM* vm, CallFrame* frm, ValueT* base, int* olen, C
   *olen = 1;
 }
 
-static void callwithinputstr(VM* vm, CallFrame* frm, ValueT* base, int* olen, CallAppState* callstate)
-{
-  const static char* METHOD = "call-with-input-string";
-
-  ValueT* cw = stkvt(1);
-  ValueT* proc = NULL, *src = NULL;
-  if (callstate->fromapply)
-  {
-    AssertVT(vm, ispair(cw), cw, "%s: internal error in apply", METHOD);
-    src = Scar(cw);
-    cw = Scdr(cw);
-    AssertVT(vm, ispair(cw), cw, "%s: needs 2 arguments", METHOD);
-    proc = Scar(cw);
-    AssertVT(vm, isnull(Scdr(cw)), cw, "%s: too many arguments other than 2", METHOD);
-    callstate->fromapply = false;
-  }
-  else
-  {
-    Assert(vm, *olen==2, "%s: needs 2 arguments, not %d", METHOD, *olen);
-    src = stkvt(1);
-    proc = stkvt(2);
-  }
-  AssertVT(vm, isstr(src), src, "%s: not a string", METHOD);
-  StrPtr srcstr = strref(src);
-  if (isnativeproc(proc))
-  {
-    NativeProcObj* ccproc = nativeprocref(proc);
-    Assert(vm, ccproc->argnum == -1 || ccproc->argnum == 1 ||
-           (ccproc->argnum == 2 && ccproc->argrest),
-           "%s: closure object parameter wrong", METHOD);
-  }
-  else if (isclosure(proc))
-  {
-    ClosurePtr ccc = closureref(proc);
-    Assert(vm, ccc->lambda->argnum == 1 || (ccc->lambda->argnum == 2 && ccc->lambda->argrest),
-           "%s: closure object parameter wrong", METHOD);
-  }
-  else
-    AssertVT(vm, iscontinuation(proc), proc, "%s: not a closure", METHOD);
-
-  *stkvt(0) = proc;
-  InputPortStrObj* iport = NULL;
-  setiport(stkvt(1), iport = Sr0(vm, InputPortStrObj));
-  iport->srcstr = srcstr;
-  callstate->unwind = &closeiport;
-  *olen = 1;
-}
-
 static PromiseObj* newpromise(VM* vm, ClosureObj* clo)
 {
   PromiseObj* promise = Sr0(vm, PromiseObj);
@@ -2870,10 +2822,6 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   }
   case NATIVE_COMPLEX_CALL_WITH_OUT_STR: {
     callwithoutputstr(vm, *frm, *procp, len, state);
-    return CALL_COMPLEX_RECALL;
-  }
-  case NATIVE_COMPLEX_CALL_WITH_IN_STR: {
-    callwithinputstr(vm, *frm, *procp, len, state);
     return CALL_COMPLEX_RECALL;
   }
   case NATIVE_COMPLEX_WITH_IN_FILE: {
@@ -3637,7 +3585,6 @@ void GlobalVM::init()
   regComplex("call-with-output-file", NATIVE_COMPLEX_CALL_WITH_OUT_FILE);
   regComplex("call-with-output-to-string", NATIVE_COMPLEX_CALL_WITH_OUT_STR);
   regComplex("call-with-output-string", NATIVE_COMPLEX_CALL_WITH_OUT_STR);
-  regComplex("call-with-input-string", NATIVE_COMPLEX_CALL_WITH_IN_STR);
   regComplex("with-input-from-file", NATIVE_COMPLEX_WITH_IN_FILE);
   regComplex("with-output-to-file", NATIVE_COMPLEX_WITH_OUT_FILE);
   regComplex("force", NATIVE_COMPLEX_FORCE);
