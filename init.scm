@@ -244,6 +244,15 @@
       (lambda () (proc p))
       (lambda () (close-input-port p)))))
 
+(define (call-with-output-string proc)
+  (let ((p (open-output-string)))
+    (dynamic-wind
+      (lambda () #t)
+      (lambda () (proc p) (get-output-string p))
+      (lambda () (close-output-port p)))))
+
+(define call-with-output-to-string call-with-output-string)
+
 ;; hash-table traversal on top of the C primitive hash-table-next
 (define (hash-table-for-each proc ht)
   (let loop ((kv #f))

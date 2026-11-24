@@ -2315,43 +2315,6 @@ static void callwithoutputfile(VM* vm, CallFrame* frm, ValueT* base, int* olen, 
   *olen = 1;
 }
 
-static void callwithoutputstr(VM* vm, CallFrame* frm, ValueT* base, int* olen, CallAppState* callstate)
-{
-  int len = *olen;
-  const static char* METHOD = "call-with-output-string";
-
-  ValueT* cw = stkvt(1);
-  ValueT* proc = NULL;
-  if (callstate->fromapply)
-  {
-    AssertVT(vm, ispair(cw), cw, "%s: internal error in apply", METHOD);
-    proc = Scar(cw);
-    AssertVT(vm, isnull(Scdr(cw)), cw, "%s: two much arguments", METHOD);
-    callstate->fromapply = false;
-  }
-  else
-  {
-    Assert(vm, len==1, "%s: needs 1 arguments, not %d", METHOD, len);
-    proc = stkvt(1);
-  }
-  if (isnativeproc(proc))
-  {
-    NativeProcObj* ccproc = nativeprocref(proc);
-    Assert(vm, ccproc->argnum == 1 || (ccproc->argnum == 2 && ccproc->argrest),
-           "%s: closure object parameter wrong", METHOD);
-  }
-  else if (isclosure(proc))
-  {
-    ClosurePtr ccc = closureref(proc);
-    Assert(vm, ccc->lambda->argnum == 1 || (ccc->lambda->argnum == 2 && ccc->lambda->argrest),
-           "%s: closure object parameter wrong", METHOD);
-  }
-  *stkvt(0) = proc;
-  setoport(stkvt(1), Sr1(vm, OutputPortStrObj, vm));
-  callstate->unwind = &closeoportstr;
-  *olen = 1;
-}
-
 static PromiseObj* newpromise(VM* vm, ClosureObj* clo)
 {
   PromiseObj* promise = Sr0(vm, PromiseObj);
@@ -2818,10 +2781,6 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   }
   case NATIVE_COMPLEX_CALL_WITH_OUT_FILE: {
     callwithoutputfile(vm, *frm, *procp, len, state);
-    return CALL_COMPLEX_RECALL;
-  }
-  case NATIVE_COMPLEX_CALL_WITH_OUT_STR: {
-    callwithoutputstr(vm, *frm, *procp, len, state);
     return CALL_COMPLEX_RECALL;
   }
   case NATIVE_COMPLEX_WITH_IN_FILE: {
@@ -3583,8 +3542,6 @@ void GlobalVM::init()
   regComplex("call/cc", NATIVE_COMPLEX_CALLCC);
   regComplex("call-with-input-file", NATIVE_COMPLEX_CALL_WITH_IN_FILE);
   regComplex("call-with-output-file", NATIVE_COMPLEX_CALL_WITH_OUT_FILE);
-  regComplex("call-with-output-to-string", NATIVE_COMPLEX_CALL_WITH_OUT_STR);
-  regComplex("call-with-output-string", NATIVE_COMPLEX_CALL_WITH_OUT_STR);
   regComplex("with-input-from-file", NATIVE_COMPLEX_WITH_IN_FILE);
   regComplex("with-output-to-file", NATIVE_COMPLEX_WITH_OUT_FILE);
   regComplex("force", NATIVE_COMPLEX_FORCE);

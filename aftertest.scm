@@ -1678,6 +1678,175 @@
 
 (require-path! require-test-orig-path)
 
+(section "21. call-with-input-string")
+
+;; Called in non-tail position from the callback.
+(define (cwis-count-chars p n)
+  (if (eof-object? (read-char p)) n (cwis-count-chars p (+ n 1))))
+
+(check 'cwis-read-one
+       (call-with-input-string "42 abc" read)
+       42)
+(check 'cwis-read-sequence
+       (call-with-input-string "1 2"
+         (lambda (p) (list (read p) (read p) (eof-object? (read p)))))
+       '(1 2 #t))
+(check 'cwis-read-char-peek
+       (call-with-input-string "abc"
+         (lambda (p)
+           (list (read-char p) (peek-char p) (read-char p)
+                 (eof-object? (read-char p))
+                 (eof-object? (peek-char p)))))
+       (list #\a #\b #\b #f #t))
+(check 'cwis-empty-eof
+       (call-with-input-string "" (lambda (p) (eof-object? (read-char p))))
+       #t)
+(check 'cwis-peek-then-read
+       (call-with-input-string "abc" (lambda (p) (peek-char p) (read p)))
+       'abc)
+
+(check 'cwis-predicates
+       (call-with-input-string "x"
+         (lambda (p) (list (input-port? p) (port? p) (output-port? p))))
+       '(#t #t #f))
+
+(check 'cwis-char-ready-sequence
+       (call-with-input-string "ab"
+         (lambda (p)
+           (list (char-ready? p) (read-char p) (char-ready? p)
+                 (read-char p) (char-ready? p)
+                 (eof-object? (read-char p)) (char-ready? p))))
+       (list #t #\a #t #\b #t #t #t))
+(check 'cwis-char-ready-empty
+       (call-with-input-string "" (lambda (p) (char-ready? p)))
+       #t)
+
+(check 'cwis-long-string
+       (call-with-input-string (make-string 100 #\a)
+         (lambda (p) (list (cwis-count-chars p 0))))
+       '(100))
+
+(check 'cwis-independent-ports
+       (list (call-with-input-string "abc" read)
+             (call-with-input-string "def" read))
+       '(abc def))
+(check 'cwis-apply
+       (apply call-with-input-string (list "xyz" read))
+       'xyz)
+(check 'cwis-multiple-values
+       (call-with-values
+         (lambda () (call-with-input-string "a" (lambda (p) (values 1 2))))
+         list)
+       '(1 2))
+
+(define cwis-saved #f)
+(check 'cwis-closed-after-return
+       (begin
+         (call-with-input-string "ab"
+           (lambda (p) (set! cwis-saved p) (read-char p)))
+         (eof-object? (read-char cwis-saved)))
+       #t)
+
+(check 'cwis-dotted-list
+       (call-with-input-string "(1 2 . 3)" read)
+       '(1 2 . 3))
+(check 'cwis-string-datum
+       (call-with-input-string "\"hi\"" read)
+       "hi")
+(check 'cwis-unicode-chars
+       (call-with-input-string "λx"
+         (lambda (p) (list (read-char p) (read-char p))))
+       (list (string-ref "λx" 0) (string-ref "λx" 1)))
+
+;; Tail calls inside the callback and nested call-with-* used to lose the
+;; port in the unwind hook; both are regression tests for that fix.
+(check 'cwis-let-in-callback
+       (call-with-input-string "abc"
+         (lambda (p) (let ((r (list (read-char p) (read-char p)))) r)))
+       (list #\a #\b))
+(check 'cwis-nested-callbacks
+       (call-with-input-string "outer"
+         (lambda (o)
+           (call-with-input-string "inner"
+             (lambda (i) (list (read-char o) (read-char i))))))
+       (list #\o #\i))
+
+(section "22. R7RS string ports")
+(check 'ois-input-port (input-port? (open-input-string "abc")) #t)
+(check 'ois-port (port? (open-input-string "abc")) #t)
+(check 'ois-not-output (output-port? (open-input-string "abc")) #f)
+(check 'ois-read (read (open-input-string " 42 ")) 42)
+(check 'ois-read-char (read-char (open-input-string "abc")) #\a)
+(check 'ois-eof (eof-object? (read (open-input-string ""))) #t)
+(check 'ois-peek
+       (let ((p (open-input-string "abc")))
+         (list (peek-char p) (read-char p) (read-char p)))
+       (list #\a #\a #\b))
+(check 'ois-char-ready (char-ready? (open-input-string "42")) #t)
+(check 'ois-datum (read (open-input-string "(1 . 2)")) '(1 . 2))
+(check 'oos-output-port (output-port? (open-output-string)) #t)
+(check 'oos-not-input (input-port? (open-output-string)) #f)
+(check 'gos-empty (let ((p (open-output-string))) (get-output-string p)) "")
+(check 'gos-display
+       (let ((p (open-output-string))) (display "hello" p) (get-output-string p))
+       "hello")
+(check 'gos-write-char
+       (let ((p (open-output-string)))
+         (write-char #\a p) (write-char #\b p) (get-output-string p))
+       "ab")
+(check 'gos-mixed
+       (let ((p (open-output-string)))
+         (display 42 p) (write-char #\! p) (get-output-string p))
+       "42!")
+(check 'gos-incremental
+       (let ((p (open-output-string)))
+         (display "x" p)
+         (let ((a (get-output-string p)))
+           (display "y" p)
+           (list a (get-output-string p))))
+       (list "x" "xy"))
+(check 'gos-after-close
+       (let ((p (open-output-string)))
+         (display "done" p)
+         (close-output-port p)
+         (get-output-string p))
+       "done")
+
+(section "23. call-with-output-string")
+
+(check 'cwos-display
+       (call-with-output-string (lambda (p) (display "hello" p)))
+       "hello")
+(check 'cwos-write-char
+       (call-with-output-string
+         (lambda (p) (write-char #\a p) (write-char #\b p)))
+       "ab")
+(check 'cwos-return-ignored
+       (call-with-output-string (lambda (p) (display "x" p) 42))
+       "x")
+(check 'cwos-tail-let
+       (call-with-output-string (lambda (p) (let ((x 1)) (display x p))))
+       "1")
+(check 'cwos-nested
+       (call-with-output-string
+         (lambda (o)
+           (call-with-output-string (lambda (i) (display "inner" i)))
+           (display "outer" o)))
+       "outer")
+(check 'cwos-apply
+       (apply call-with-output-string (list (lambda (p) (display "y" p))))
+       "y")
+(check 'cwos-multi-values-ignored
+       (call-with-values
+         (lambda ()
+           (call-with-output-string
+             (lambda (p) (display "v" p) (values 1 2))))
+         (lambda xs xs))
+       '("v"))
+(check 'cwos-alias
+       (call-with-output-to-string (lambda (p) (display "z" p)))
+       "z")
+
 (display "aftertest passed ") (display *npass*)
 (display " failed ") (display *nfail*)
 (newline)

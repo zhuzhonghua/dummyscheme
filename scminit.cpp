@@ -206,6 +206,13 @@ void SCMInit::init(VM* vm)
       (lambda () #t)\n\
       (lambda () (proc p))\n\
       (lambda () (close-input-port p)))))\n\
+(define (call-with-output-string proc)\n\
+  (let ((p (open-output-string)))\n\
+    (dynamic-wind\n\
+      (lambda () #t)\n\
+      (lambda () (proc p) (get-output-string p))\n\
+      (lambda () (close-output-port p)))))\n\
+(define call-with-output-to-string call-with-output-string)\n\
 ;; hash-table traversal on top of the C primitive hash-table-next\n\
 (define (hash-table-for-each proc ht)\n\
   (let loop ((kv #f))\n\
