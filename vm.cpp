@@ -582,7 +582,7 @@ CallFrame* VM::newfrm(CallFrame* frm, ValueT* base, int argnum, int arity)
   if (frm) newfrm->env = frm->env;
   if (frm == NULL || seg->frozen > 0 || newfrm->top >= seg->end())
   {
-    seg = Sr0(vm, StackSegment);
+    seg = G(vm)->newsegment(arity + 2);
     newfrm->seg = seg;
     newfrm->base = newfrm->start = seg->first();
     newfrm->top = newfrm->base + 1 + arity;
@@ -2018,9 +2018,9 @@ static CallFrame* cowfrm(VM* vm, CallFrame* src)
   setref(hold, dst);
   if (src->seg->frozen > 0)
   {
-    dst->seg = Sr0(vm, StackSegment);
-    ValueT* nbase = dst->seg->first();
     int n = (int) (src->top - src->base);
+    dst->seg = G(vm)->newsegment(n + 1);
+    ValueT* nbase = dst->seg->first();
     dst->base = nbase;
     dst->top = nbase + n;
     for (int i = 0; i < n; i++)
@@ -2375,7 +2375,7 @@ static CallFrame* recallforce(VM* vm, CallFrame* frm, ValueT* base)
   frm->top = frm->base + 1 + newcall->lambda->top;
   if (frm->seg->frozen > 0 || frm->top >= frm->seg->end())
   {
-    StackSegment* seg = Sr0(vm, StackSegment);
+    StackSegment* seg = G(vm)->newsegment(newcall->lambda->top + 2);
     frm->seg = seg;
     frm->base = seg->first();
     frm->top = frm->base + 1 + newcall->lambda->top;
@@ -2473,7 +2473,7 @@ static CallFrame* ctorclosurefrm(VM* vm, bool istail, CallFrame* frm, ValueT* ba
     frm->top = frm->base + 1 + newcall->lambda->top;
     if (frm->seg->frozen > 0 || frm->top >= frm->seg->end())
     {
-      StackSegment* seg = Sr0(vm, StackSegment);
+      StackSegment* seg = G(vm)->newsegment(newcall->lambda->top + 2);
       frm->seg = seg;
       frm->base = seg->first();
       frm->top = frm->base + 1 + newcall->lambda->top;
@@ -3566,6 +3566,14 @@ ClosurePtr GlobalVM::newclosure(int no)
 {
   int size = ClosureObj::totalsize(no);
   return (ClosurePtr)getobjgroup()->recobj(new (alloc(size)) ClosureObj(no));
+}
+
+StackSegment* GlobalVM::newsegment(int nslots)
+{
+  if (nslots < SEGMENT_SLOTS_SIZE)
+    nslots = SEGMENT_SLOTS_SIZE;
+  int size = StackSegment::totalsize(nslots);
+  return (StackSegment*)getobjgroup()->recobj(new (alloc(size)) StackSegment(nslots));
 }
 
 PairPtr GlobalVM::getonepairnor()

@@ -367,12 +367,12 @@ static void cocreate(VM* vm, VM* costk, ValueT* body)
   Sgcvar2(vm, c0vt, segvt);
   CallFrame* C0 = Sr0(vm, CallFrame);
   setref(c0vt, C0);
-  StackSegment* seg = Sr0(vm, StackSegment);
+  ClosurePtr closure = closureref(body);
+  LambdaPtr lambda = closure->lambda;
+  StackSegment* seg = G(vm)->newsegment(lambda->top + 2);
   setref(segvt, seg);
   C0->seg = seg;
   C0->base = seg->first();
-  ClosurePtr closure = closureref(body);
-  LambdaPtr lambda = closure->lambda;
   *C0->base = *body;
   C0->top = C0->base + 1 + lambda->top;
   Assert(vm, C0->top < C0->seg->end(),

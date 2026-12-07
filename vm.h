@@ -946,15 +946,22 @@ struct StkVar {
 #define SEGMENT_SLOTS_SIZE 128
 class StackSegment : public RefObject {
 public:
-  StackSegment() { frozen = 0; }
-  ValueT slots[SEGMENT_SLOTS_SIZE];
+  StackSegment(int n): nslots(n), frozen(0) {
+    for (int i = 1; i < n; i++)
+      new (&slots[i]) ValueT();
+  }
+
+  static int totalsize(int n) {
+    return (sizeof(StackSegment) + sizeof(ValueT) * (n - 1));
+  }
+  virtual int getsize() { return totalsize(nslots); }
 
   ValueT* first() { return &slots[0]; }
-  ValueT* end() { return &slots[SEGMENT_SLOTS_SIZE]; }
+  ValueT* end() { return slots + nslots; }
 
-  GetSize(StackSegment)
-
+  int nslots;
   int frozen;
+  ValueT slots[1];
 };
 
 typedef void (*UnWindFrame)(VM*, CallFrame*);
@@ -1416,6 +1423,7 @@ public:
   ByteVectorPtr newbytevector(int n);
 public:
   ClosurePtr newclosure(int n);
+  StackSegment* newsegment(int n);
 public:
   void* alloc(size_t size);
   void* realloc(void* ptr, size_t osize, size_t nsize);
