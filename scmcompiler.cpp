@@ -1670,6 +1670,7 @@ PatnTmpl* SyntaxRules::newsrule(VM* vm)
 void SyntaxRules::finz(VM* vm)
 {
   vec_finz(PatnTmpl, vm, &rules);
+  RefObject::finz(vm);
 }
 
 void SyntaxRules::shrink(VM* vm)

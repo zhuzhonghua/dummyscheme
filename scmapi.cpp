@@ -574,6 +574,18 @@ void scm_destroy_vm(VM* vm)
   a(ud, g, sizeof(GlobalVM), 0);     /* free the GlobalVM itself via its allocator */
 }
 
+// ---------- garbage collection ----------
+
+void scm_gc_collect(VM* vm)
+{
+  G(vm)->getgc()->fullgc();
+}
+
+long scm_gc_live_bytes(VM* vm)
+{
+  return G(vm)->getgc()->debt();
+}
+
 // ---------- host library registration & eval ----------
 
 void scm_register_lib(VM* vm, const RegCProc* funcs)

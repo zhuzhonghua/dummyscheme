@@ -9,6 +9,9 @@ public:
   MatchObj(VM* v):vm(v), matchvt(v) {
     setarray(&matchvt.val, &matches);
   }
+  /* matches is embedded, not a GC object, so nothing else frees its array:
+     without this every expansion leaked the ArrayObj storage. */
+  ~MatchObj() { vec_finz(ValueT, vm, &matches.array); }
   void addmatch(ValueT* sym, ValueT* expr);
   PairPtr getsymmatch(SymPtr sym);
   void merge(MatchObj* sub, int idx);
@@ -77,9 +80,11 @@ public:
   }
   void finz(VM* vm) {
     vec_finz(PatnVarDepth, vm, &allvars);
+    vec_finz(AfterEllipsisLength, vm, &tailneeds);
   }
   void shrink(VM* vm) {
     vec_shrink(PatnVarDepth, vm, &allvars);
+    vec_shrink(AfterEllipsisLength, vm, &tailneeds);
   }
   VecT<PatnVarDepth> allvars;
   VecT<AfterEllipsisLength> tailneeds;

@@ -593,6 +593,7 @@ void HashTableObj::finz(VM* vm)
     vm->free(node, twoto(lsizenode) * sizeof(TableNode));
     node = NULL;
   }
+  RefObject::finz(vm);
 }
 
 ValueT SCMTable::maketable(VM* vm)

@@ -179,6 +179,29 @@ SCM_API void scm_set_global_metatable(VM* vm, ValueT* mt);
 SCM_API VM* scm_create_vm(ScmAlloc a = salloc, void* ud = NULL);
 SCM_API void scm_destroy_vm(VM* vm);
 
+// ---------- garbage collection ----------
+// Runs a complete stop-the-world collection now: marks from all VM roots
+// (global environment, registry, constants, live frames and registered
+// stack slots) and frees every unreachable object.
+//
+// Contract: the host must own no *unregistered* ValueT across this call.  A
+// value is registered when it lives in the registry, a global, a reachable
+// Scheme object, or an Sgcvar slot.  Values the host keeps in its own C++
+// locals must be copied into the registry (or re-rooted) before collecting,
+// then read back afterwards -- a bare ValueT sitting in a local is invisible
+// to the collector and its object may be freed.
+//
+// Safe points: end of scm_eval_string / loadfile already collects, so a
+// request-scoped host can simply let each request collect on exit.  Long
+// lived hosts holding one VM call this every N requests (or on a memory
+// threshold) instead.
+SCM_API void scm_gc_collect(VM* vm);
+
+// Bytes currently held by the VM: allocations minus frees, including the
+// pair cache.  Useful as a host-side health signal (after scm_gc_collect it
+// is the live set) and for tests.
+SCM_API long scm_gc_live_bytes(VM* vm);
+
 // ---------- host library registration & eval (embedding helpers) ----------
 // Registers a library of host functions.  funcs is a
 // NULL-terminated RegCProc array (last entry RegCProc(NULL, -1)) in exactly
