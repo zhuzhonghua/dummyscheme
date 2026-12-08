@@ -568,8 +568,8 @@ void scm_destroy_vm(VM* vm)
   GlobalVM* g = vm->g;
   ScmAlloc a = g->getfrealloc();
   void* ud = g->getallocud();
-  g->getcachegroup()->fullsweep();   /* release cached pair pool (same path as GC) */
-  g->getobjgroup()->releaseall();    /* free all runtime objects */
+  g->getobjgroup()->releaseall();    /* free all runtime objects; pairs flow back into the cache */
+  g->getcachegroup()->fullsweep();   /* release the cache afterwards, including those just returned */
   g->~GlobalVM();                    /* run member destructors (intern table, genv, ...) */
   a(ud, g, sizeof(GlobalVM), 0);     /* free the GlobalVM itself via its allocator */
 }
