@@ -346,6 +346,9 @@ void ArrayObj::visit(VM* vm)
 void ArrayObj::finz(VM* vm)
 {
   vec_finz(ValueT, vm, &array);
+  /* Release the object block itself: without this every swept ArrayObj
+     left its own 40 bytes behind (a leak even when the elements are freed). */
+  RefObject::finz(vm);
 }
 
 void ValuesObj::visit(VM* vm)
@@ -390,6 +393,8 @@ void CallFrame::visit(VM* vm)
 {
   Check(prev);
   Check(seg);
+  Check(force);
+  Check(dynwind);
   for (ValueT* b = base; b < top; b++)
     Check(b);
   env.visit(vm);
@@ -4309,6 +4314,7 @@ void LambdaVarsObj::finz(VM* vm)
   vec_finz(LocalVar, vm, &local);
   vec_finz(BoxVar, vm, &bvar);
   vec_finz(SyntaxPtr, vm, &syntax);
+  RefObject::finz(vm);
 }
 
 int LambdaVarsObj::addbvar(VM* vm, SymPtr sym, int idx, bool islocal)
