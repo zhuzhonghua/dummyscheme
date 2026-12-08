@@ -669,11 +669,15 @@ struct VecT {
       fill;                                      \
   }while(0)
 
+/* Note: old must be read before growvec, which already updates arr->size.
+   Reading it after leaves the fresh slots unconstructed (growvec only
+   zeroes the new tail), and a slot whose vptr is zero crashes the mark
+   phase the first time visit() is dispatched on it. */
 #define vec_ensure(T, vm, arr, fill) do{           \
     if ((arr)->n >= (arr)->size) {                 \
+      int old = (arr)->size;                       \
       (vm)->growvec(arr);                          \
       T* ptr = (arr)->ptr;                         \
-      int old = (arr)->size;                       \
       for(int i=old;i<(arr)->size;i++)             \
         fill;                                      \
     }                                              \
