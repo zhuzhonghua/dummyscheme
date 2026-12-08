@@ -1481,7 +1481,20 @@ public:
   VM* mainstk() { return &main; }
   ScmAlloc getfrealloc() { return frealloc; }
   void* getallocud() { return allocud; }
-  void fullmark() { mainstk()->fullmark(); getgc()->trace(registry); getgc()->trace(ac0); }
+  /* Roots owned by GlobalVM itself.  genv / registry / ac0 hold live objects.
+     The reserved-keyword symbols need no tracing: initreserve2 marks them
+     const and the intern sweep skips const entries, so they are permanent.
+     indexmeta / newindexmeta are interned strings, which have no const bit,
+     so they are traced here. */
+  void fullmark() {
+    SGC* gc = getgc();
+    mainstk()->fullmark();
+    gc->trace(registry);
+    gc->trace(ac0);
+    gc->trace(genv);
+    gc->trace(indexmeta);
+    gc->trace(newindexmeta);
+  }
   void stepmarkframes() { mainstk()->stepmarkframes(); }
   void regfullmark() { mainstk()->regfullmark(); }
   void printccode(LambdaObj* lambda) { mainstk()->printccode(lambda); }
