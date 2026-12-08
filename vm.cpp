@@ -4234,7 +4234,7 @@ void LambdaObj::visit(VM* vm)
 {
   VEC_FOR(i, &ksl) Check(ksl.get(i));
   VEC_FOR(i, &ks) Check(ks.getptr(i));
-  if (vars) vars->visit(vm);
+  if (vars) Check(vars);   /* vars is itself a GC object: mark it, then visit */
   Check(source);
 }
 
@@ -4248,19 +4248,23 @@ void LambdaObj::shrink(VM* vm)
   vec_shrink(AbsLine, vm, &abslines);
 }
 
+
 void LambdaObj::finz(VM* vm)
 {
   int coden = code.n;
   vec_finz(LambdaPtr, vm, &ksl);
   vec_finz(ValueT, vm, &ks);
   vec_finz(Instruction, vm, &code);
-  if (vars) vars->finz(vm);
+  /* vars is a separately registered GC object: the sweep frees it on its
+     own.  Freeing it here too would double free (and leave a dangling
+     entry in the object list). */
   if (lines)
   {
     vm->free(lines, coden * sizeof(byte));
     lines = NULL;
   }
   vec_finz(AbsLine, vm, &abslines);
+  RefObject::finz(vm);
 }
 
 void LambdaObj::patchinstruction(VM* vm)

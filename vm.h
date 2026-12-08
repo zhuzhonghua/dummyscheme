@@ -588,9 +588,13 @@ private:
     bitmask[1] = bit1mask;} while(0)
 
 
+/* A full mark cycle uses one bit only.  Do not OR in the group bit here:
+   objects are created marked with their group bit, so mixing it into the
+   current mask would make every object look reachable and the mark phase
+   would stop at the roots.  All objects are cleared before the mark. */
 #define setfullgc(bitmask) do {                     \
-    bitmask[0] = fullgcmask | bit0mask;             \
-    bitmask[1] = fullgcmask | bit1mask; } while(0)
+    bitmask[0] = fullgcmask;                        \
+    bitmask[1] = fullgcmask; } while(0)
 
 #define Check(a) G(vm)->getgc()->trace(a)
 
@@ -1903,7 +1907,7 @@ struct PromiseCellObj : public RefObject {
 struct PromiseObj : public RefObject {
   PromiseObj(): cell(NULL) { }
 
-  virtual void visit(VM* vm) { if (cell) cell->visit(vm); }
+  virtual void visit(VM* vm) { Check(cell); }  /* cell is its own GC object */
   GetSize(PromiseObj)
 
   PromiseCellObj* cell;
