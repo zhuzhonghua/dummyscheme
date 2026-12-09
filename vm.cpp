@@ -240,7 +240,11 @@ void UserDataObj::finz(VM* vm)
 
 void PairObj::finz(VM* vm)
 {
-  Cache(vm)->addref(this);
+  //Cache(vm)->addref(this)
+  /* Free directly.  Parking pairs on the cache leaves their bytes out of the
+     allocation debt, so a full cycle cannot lower the next threshold and the
+     heap grows geometrically; the cache is only needed by the gray list. */
+  RefObject::finz(vm);
 }
 
 void PairObj::visit(VM* vm)
