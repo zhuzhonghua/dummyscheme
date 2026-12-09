@@ -570,7 +570,6 @@ private:
 #define CONST     0
 #define GROUP0BIT 1 // object is put in group0
 #define GROUP1BIT 2 // object is put in group1
-#define FULLGCBIT 3 // set 1 when fullgc
 #define IMMUTABLE 4
 
 #define bitmask(a) (1 << (a))
@@ -578,23 +577,14 @@ private:
 #define constmask bitmask(CONST)
 #define bit0mask bitmask(GROUP0BIT)
 #define bit1mask bitmask(GROUP1BIT)
-#define fullgcmask bitmask(FULLGCBIT)
 #define immutmask bitmask(IMMUTABLE)
 
-#define GCBITS (bit0mask | bit1mask | fullgcmask)
+#define GCBITS (bit0mask | bit1mask)
 
 #define setgcmask(bitmask) do {                 \
     bitmask[0] = bit0mask;                      \
     bitmask[1] = bit1mask;} while(0)
 
-
-/* A full mark cycle uses one bit only.  Do not OR in the group bit here:
-   objects are created marked with their group bit, so mixing it into the
-   current mask would make every object look reachable and the mark phase
-   would stop at the roots.  All objects are cleared before the mark. */
-#define setfullgc(bitmask) do {                     \
-    bitmask[0] = fullgcmask;                        \
-    bitmask[1] = fullgcmask; } while(0)
 
 #define Check(a) G(vm)->getgc()->trace(a)
 
@@ -1123,8 +1113,6 @@ public:
 
   void addrefcur(RefPtr ref) { addref(ref, curIdx); }
   RefPtr recobj(RefPtr ref);
-  void unsetfullgcmask() { setgcmask(bitmask); }
-  void setfullgcmask() { setfullgc(bitmask); }
 
   /* teardown: finz + delete every object still tracked */
   void releaseall();
