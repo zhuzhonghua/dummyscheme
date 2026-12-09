@@ -265,7 +265,6 @@ RefPtr RefObjGroup::recobj(RefPtr ref)
 {
   addref(ref, curIdx);
   ref->gcmark(bitmask[curIdx]);
-  g->getgc()->condgc();
   return ref;
 }
 
@@ -283,18 +282,19 @@ void RefObjGroup::fullsweep()
 
 void RefObjGroup::releaseall()
 {
-  VM* vm = g->mainstk();
+  SGC* gc = g->getgc();
   for (int i = 0; i < 2; i++)
   {
     RefPtr item = gclst[i];
     while (item != NULL)
     {
       RefPtr nx = item->gcnxt;  /* save next before finz() frees the object itself */
-      item->finz(vm);
+      gc->toDel(item);
       item = nx;
     }
     gclst[i] = NULL;
   }
+  gc->clearDel();
 }
 
 bool RefObjGroup::stepsweep()
@@ -650,8 +650,10 @@ void CacheGroup::fullsweep()
 
 void SGC::toDel(RefPtr ref)
 {
-  VM* vm = g->mainstk();
-  ref->finz(vm);
+  /* Only collect; the release happens in clearDel(), after all dead objects
+     are known and still intact. */
+  ref->link(toDelLst);
+  toDelLst = ref;
 }
 
 void SGC::startstep()
@@ -771,18 +773,28 @@ void SGC::touchchild(RefPtr ptr)
 void SGC::fullgc()
 {
   VM* vm = g->mainstk();
+  /* Move the live set to the other set, so this cycle judges every object
+     that already existed.  Without the swap the current set is swept against
+     the very bit each object was created with and nothing can ever die. */
+  g->getobjgroup()->swapobjset();
+  /* bitmask[] holds the group bits (setgcmask in the ctor); the swap only
+     flips the index, so this round marks with the bit the other round did
+     not use and there is no stale mark to clear. */
+  /* Push children onto the gray list instead of recursing: a long list would
+     otherwise overflow the C stack while marking.  ftouchptr must be ready
+     before the first root is traced. */
+  ftouchptr = &SGC::addgraylst;
   Check(g->iport);
   Check(g->oport);
-  ftouchptr = &SGC::touchchild;
-  g->getobjgroup()->setfullgcmask();
   g->fullmark();
   g->regfullmark();
+  while (graylst != NULL)
+    markgray();
   g->getcachegroup()->fullsweep();
   g->getobjgroup()->fullsweep();
   sweepgray();
   g->getintern()->fullsweep();
   clearDel();
-  g->getobjgroup()->unsetfullgcmask();
   ftouchptr = &SGC::addgraylst;
   state = GCSNone;
   setthreshold();
@@ -791,6 +803,10 @@ void SGC::fullgc()
 void SGC::clearDel()
 {
   VM* vm = g->mainstk();
+  /* detach() all of them first: nothing is freed yet, so a detach may read
+     its neighbours; then finz() each one. */
+  for (RefPtr item = toDelLst; item != NULL; item = item->gcnxt)
+    item->detach(vm);
   while (toDelLst != NULL)
   {
     RefPtr item = toDelLst;
@@ -841,6 +857,7 @@ bool Interns::stepsweep()
     {
       RefPtr bklst = bucketlist[i];
       SweepListNext(bklst, g->getobjgroup(), g->getgc(), bcount--);
+      bucketlist[i] = (SymPtr)bklst;  /* the macro rewrote the head through bklst */
     }
 
     return true;
@@ -855,6 +872,7 @@ void Interns::fullsweep()
   {
     RefPtr bklst = bucketlist[i];
     SweepListNext(bklst, g->getobjgroup(), g->getgc(), bcount--);
+    bucketlist[i] = (SymPtr)bklst;  /* the macro rewrote the head through bklst */
   }
 }
 
@@ -3065,6 +3083,7 @@ void VM::execute0(CallFrame* frm)
     SCMDebug::traceexec(vm, frm, pc);
   i = lambda->fetchi(pc);
   //checkgc();
+  g->getgc()->condgc();
   icode = GET_OP(i);
   switch(icode) {
   case OP_CONSEXT: {
@@ -4447,10 +4466,17 @@ void PromiseCellObj::visit(VM* vm)
   }
 }
 
-void ContinuationObj::finz(VM* vm)
+void ContinuationObj::detach(VM* vm)
 {
   for (CallFrame* s = frm; s != NULL; s = s->prev)
-    s->seg->frozen--;
+  {
+    if (s->seg != NULL)
+      s->seg->frozen--;
+  }
+}
+
+void ContinuationObj::finz(VM* vm)
+{
   RefObject::finz(vm);
 }
 

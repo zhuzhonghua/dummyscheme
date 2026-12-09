@@ -621,6 +621,12 @@ struct RefObject {
   RefPtr link(RefPtr ref) { gcnxt = ref; return this; }
 
   virtual void visit(VM* vm) {}
+
+  /* Runs before finz() on every dead object of a sweep, while all of them are
+     still intact.  A type that must read another dead object undoes its
+     effect here (a continuation unfreezes the segments it captured). */
+  virtual void detach(VM* vm) {}
+
   virtual void finz(VM* vm);
 
   virtual int getsize() = 0;
@@ -1224,6 +1230,7 @@ protected:
   void clearDel();
 
   friend class GlobalVM;
+  friend class RefObjGroup;
   SGC(GlobalVM* v):threshold(0) {
     g = v;
     state = GCSNone;
@@ -1936,6 +1943,7 @@ struct DynamicWindObj : public RefObject {
 
 struct ContinuationObj : public RefObject {
   ContinuationObj(CallFrame* s, ValueT* base, bool istail);
+  virtual void detach(VM* vm);   /* unfreeze segments while frames are alive */
   virtual void finz(VM* vm);
   Visit3(frm, base, dywind)
   GetSize(ContinuationObj)
