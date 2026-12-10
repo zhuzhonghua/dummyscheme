@@ -596,7 +596,7 @@ private:
 #define GetSize(T) virtual int getsize() { return sizeof(T); }
 
 struct RefObject {
-  RefObject() { marked = 0; gcnxt = NULL; }
+  RefObject() { marked = 0; gcnxt = NULL; gclist = NULL; }
   virtual ~RefObject() {}
 
   bool isimmutable() { return marked & immutmask; }
@@ -622,6 +622,7 @@ struct RefObject {
   virtual int getsize() = 0;
 
   RefPtr gcnxt;
+  RefPtr gclist;  /* gray-list link; only meaningful while a cycle is marking */
   byte marked;
 };
 
@@ -1214,7 +1215,6 @@ public:
 protected:
   bool markgray();
 
-  void sweepgray();
   void clearDel();
 
   friend class GlobalVM;
@@ -1223,7 +1223,7 @@ protected:
     g = v;
     state = GCSNone;
     toDelLst = NULL;
-    graylstLast = graylst = NULL;
+    graylst = NULL;
     ftouchptr = NULL;
     debtbytes = 0;
   }
@@ -1232,8 +1232,7 @@ protected:
 
   int state;
 
-  PairPtr graylst;
-  PairPtr graylstLast;
+  RefPtr graylst;
 
   RefPtr toDelLst;
 };
@@ -1451,8 +1450,6 @@ public:
 
     DebugMem(Print("free mem(%u) -> %p \n", size, ptr));
   }
-
-  PairPtr getonepairnor();
 
   StrObj* ninstrintern(const char* str, int len);
   StrObj* strintern(const char* str, int len);

@@ -243,7 +243,7 @@ void PairObj::finz(VM* vm)
   //Cache(vm)->addref(this)
   /* Free directly.  Parking pairs on the cache leaves their bytes out of the
      allocation debt, so a full cycle cannot lower the next threshold and the
-     heap grows geometrically; the cache is only needed by the gray list. */
+     heap grows geometrically. */
   RefObject::finz(vm);
 }
 
@@ -664,7 +664,6 @@ void SGC::startstep()
 {
   VM* vm = g->mainstk();
   Assert(vm, state == GCSNone, "internal error %d", state);
-  Assert(vm, graylstLast == NULL, "internal error graylstlast not null");
   Assert(vm, graylst == NULL, "internal error graylst not null");
   state = GCSNone + 1;
   //Stk(g)->startstep();
@@ -678,40 +677,21 @@ bool SGC::markgray()
   for (int i = 0; i < 10; i++)
   {
     if (graylst == NULL) return false;
-    PairPtr pair = graylst;
-    graylst = (PairPtr)graylst->gcnxt;
-    if (graylst == NULL) graylstLast = NULL;
-    Assert(vm, isref(pair->car()), "internal error gray lst car not ref");
-    pair->car()->v.p->visit(vm);
-    if (!isnull(pair->cdr()))
-      pair->cdr()->v.p->visit(vm);
-    Cache(vm)->addref(pair);
+    RefPtr ref = graylst;
+    graylst = ref->gclist;
+    ref->gclist = NULL;
+    ref->visit(vm);
   }
   return true;
 }
 
 void SGC::addgraylst(RefPtr ref)
 {
-  ValueT vt;
-  setref(&vt, ref);
-  if (graylst == NULL)
-  {
-    PairPtr pair = g->getonepairnor();
-    graylst = graylstLast = pair;
-    graylstLast->car(&vt);
-  }
-  else
-  {
-    if (isnull(graylstLast->cdr()))
-      graylstLast->cdr(&vt);
-    else
-    {
-      PairPtr pair = g->getonepairnor();
-      graylstLast->gcnxt = pair;
-      graylstLast = pair;
-      pair->car(&vt);
-    }
-  }
+  /* Head-insert; the link lives in the object itself, so marking never
+     allocates.  'trace' has already set the mark bit, which guarantees an
+     object enters the list at most once per cycle. */
+  ref->gclist = graylst;
+  graylst = ref;
 }
 
 void SGC::singlestep()
@@ -755,20 +735,6 @@ void SGC::singlestep()
   }
 }
 
-void SGC::sweepgray()
-{
-  while (graylst != NULL)
-  {
-    PairPtr pair = graylst;
-    graylst = (PairPtr)graylst->gcnxt;
-    toDelOrMark(pair->car()->v.p);
-    if (!isnull(pair->cdr()))
-      toDelOrMark(pair->cdr()->v.p);
-    this->toDel(pair);
-  }
-  graylst = graylstLast = NULL;
-}
-
 void SGC::touchchild(RefPtr ptr)
 {
   ptr->visit(g->mainstk());
@@ -796,7 +762,6 @@ void SGC::fullgc()
     markgray();
   g->getcachegroup()->fullsweep();
   g->getobjgroup()->fullsweep();
-  sweepgray();
   g->getintern()->fullsweep();
   clearDel();
   ftouchptr = &SGC::addgraylst;
@@ -3602,15 +3567,6 @@ StackSegment* GlobalVM::newsegment(int nslots)
     nslots = SEGMENT_SLOTS_SIZE;
   int size = StackSegment::totalsize(nslots);
   return (StackSegment*)getobjgroup()->recobj(new (alloc(size)) StackSegment(nslots));
-}
-
-PairPtr GlobalVM::getonepairnor()
-{
-  PairPtr pair = this->getcachegroup()->getonepair();
-  if (pair == NULL)
-    pair = new (alloc(sizeof(PairObj))) PairObj();
-  pair->gcnxt = NULL;
-  return pair;
 }
 
 StrObj* GlobalVM::strintern(const char* str, ValueT* out)
