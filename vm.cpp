@@ -532,6 +532,31 @@ ValueT VM::compile(const char* str, const char* sourcename, ValueT* env)
   return *closurevt;
 }
 
+ValueT VM::compile(ValueT* expr, ValueT* env)
+{
+  VM* vm = this;
+  ReserveStack _reservestk_(vm);
+  Assert(vm, env == NULL || ishashtable(env), "compile: env is not a hash-table");
+  Sgcvar1(vm, source);
+  setstr(source, strintern("<eval>", 6));
+
+  Sgcvar3(vm, exprvt, lambdavt, closurevt);
+  SCM::annotate(vm, exprvt, expr, 0);
+  LambdaPtr lambda = NULL;
+  setlambda(lambdavt, lambda = Sr0(vm, LambdaObj));
+  lambda->source = strref(source);
+  lambda->defline = 0;
+  SCompiler compiler(vm, lambda, NULL);
+  compiler.compile(1, exprvt, Sreturn, true);
+
+  ClosurePtr closure = g->newclosure(1);
+  setclosure(closurevt, closure);
+  closure->lambda = lambda;
+  closure->outers[0] = env ? env : g->getgenvref();
+
+  return *closurevt;
+}
+
 NumBigObj* VM::newnumbig(int n, char c)
 {
   return g->newnumbig(n, c);
@@ -1009,6 +1034,32 @@ void SCM::toAnnotation(VM* vm, ValueT* v, int line)
   rec->vt = v;
   rec->line = line;
   setannotate(v, rec);
+}
+
+void SCM::annotate(VM* vm, ValueT* out, ValueT* in, int line)
+{
+  Sgcvar1(vm, carvt);
+  ValueT* dst = out;
+  ValueT* src = in;
+  if (isannotate(src))
+    src = annotatevt(src);
+  if (!ispair(src))
+  {
+    *dst = *src;
+    toAnnotation(vm, dst, line);
+    return;
+  }
+  while (ispair(src))
+  {
+    annotate(vm, carvt, Scar(src), line);
+    PairPtr cell = cons(vm, carvt, Snullref);
+    setpair(dst, cell);
+    toAnnotation(vm, dst, line);
+    dst = &cell->scdr;
+    src = Scdr(src);
+  }
+  if (!isnull(src))
+    annotate(vm, dst, src, line);
 }
 
 uint SCM::hash(const char* s, int l, int seed)

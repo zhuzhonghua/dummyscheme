@@ -759,6 +759,12 @@ public:
   static void tokwform(VM* vm, ValueT* kw, ValueT* v, int line, bool);
   static void toAnnotation(VM* vm, ValueT* v, int line);
 
+  /* Copies a datum into a tree of annotations: every node, pair or atom, is
+     wrapped in an AnnotationObj carrying `line`, and each pair is a fresh
+     copy, so the input is never modified.  A node that is already annotated
+     is unwrapped first.  `out` must be a rooted slot: the copy allocates. */
+  static void annotate(VM* vm, ValueT* out, ValueT* in, int line);
+
   static PairPtr list(VM* vm, ValueT* a, ValueT* b);
   static PairPtr list(VM* vm, ValueT* a, ValueT* b, ValueT* c);
   static PairPtr list(VM* vm, ValueT* a, ValueT* b, ValueT* c, ValueT* d);
@@ -1038,6 +1044,13 @@ public:
   ValueT compile(const char* str) { return compile(str, NULL); }
   ValueT compile(const char* str, const char* sourcename) { return compile(str, sourcename, NULL); }
   ValueT compile(const char* str, const char* sourcename, ValueT* env);
+
+  /* Compiles a datum instead of source text: the expression is copied into an
+     annotation tree (line 0) and compiled to a closure that takes no arguments
+     and returns the value of the expression.  The closure reads and writes
+     through `env` as outers[0]; NULL means the global environment.  The source
+     name of the compiled code is "<eval>". */
+  ValueT compile(ValueT* expr, ValueT* env);
   NumBigObj* newnumbig(int, char);
   bool dolex(Lexer* lex, StrPtr source);
   template<class T>
