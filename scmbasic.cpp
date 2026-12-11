@@ -389,6 +389,7 @@ static ValueT scm_stub_coroutine_create(VM* vm, ValueT* body)
   AssertArg(vm, isclosure(body), "coroutine-create", body, "not a closure");
   Sgcvar2(vm, out, costkvt);
   VM* costk = Sr1(vm, VM, G(vm));
+  SCMDebug::inheritHook(vm, costk);
   setref(costkvt, costk);
   costk->dywind = NULL;
   costk->sv = NULL;
@@ -459,7 +460,7 @@ static ValueT scm_stub_pcall(VM* vm, ValueT* thunk)
   }
   CATCH(err) {
     *r0 = Sfalseref;
-    setstr(r1, G(vm)->ninstrintern(err, err ? (int)strlen(err) : 0));
+    setstr(r1, G(vm)->errvalue(err));
   }
   setpair(r2, SCM::cons(vm, r0, r1));         /* r2 = (ok . result) / (false . err) */
   return *r2;
@@ -480,7 +481,7 @@ static ValueT scm_stub_xpcall(VM* vm, ValueT* thunk, ValueT* handler)
   }
   CATCH(err) {
     Sgcvar1(vm, e);
-    setstr(e, G(vm)->ninstrintern(err, err ? (int)strlen(err) : 0));
+    setstr(e, G(vm)->errvalue(err));
     ValueT* args[1] = { e };
     SCM::invokecall(vm, handler, args, 1);
     return G(vm)->ac0;

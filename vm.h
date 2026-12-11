@@ -1389,6 +1389,7 @@ public:
 
   ValueT indexmeta;      /* "__index" */
   ValueT newindexmeta;   /* "__newindex" */
+  ValueT memerrmsg;      /* "not enough memory", pre-registered for alloc */
 
   ValueT ac0;
   InputPortObj* iport;
@@ -1433,6 +1434,12 @@ public:
   void* alloc(size_t size);
   void* realloc(void* ptr, size_t osize, size_t nsize);
 
+  /* Raise the pre-registered "not enough memory" error.  Both the error
+     object and its text exist before the failing allocation, so raising it
+     allocates nothing (the G(L)->memerrmsg idiom); a fully exhausted heap
+     still gets a catchable error instead of a crash. */
+  void memoryerror();
+
   template<class T>
   void shrinkvec(VecT<T> *arr) {
     arr->ptr = (T*)shrinkvec(arr->ptr, &arr->size, arr->n, sizeof(T));
@@ -1455,6 +1462,11 @@ public:
   }
 
   StrObj* ninstrintern(const char* str, int len);
+
+  /* The error value for a caught message: the memory message is returned
+     as it is, because copying it would allocate while the allocator is
+     refusing; anything else is interned as usual. */
+  StrObj* errvalue(const char* err);
   StrObj* strintern(const char* str, int len);
   StrObj* strintern(const char* str);
   StrObj* strintern(const char* str, ValueT* out);
@@ -1483,8 +1495,8 @@ public:
   /* Roots owned by GlobalVM itself.  genv / registry / ac0 hold live objects.
      The reserved-keyword symbols need no tracing: initreserve2 marks them
      const and the intern sweep skips const entries, so they are permanent.
-     indexmeta / newindexmeta are interned strings, which have no const bit,
-     so they are traced here. */
+     indexmeta / newindexmeta / memerrmsg are interned strings, which have no
+     const bit, so they are traced here. */
   void fullmark() {
     SGC* gc = getgc();
     mainstk()->fullmark();
@@ -1493,6 +1505,7 @@ public:
     gc->trace(genv);
     gc->trace(indexmeta);
     gc->trace(newindexmeta);
+    gc->trace(memerrmsg);
   }
   void stepmarkframes() { mainstk()->stepmarkframes(); }
   void regfullmark() { mainstk()->regfullmark(); }

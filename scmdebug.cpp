@@ -155,6 +155,17 @@ void SCMDebug::setschemehook(VM* vm, int mask, int basecount)
   seedlinehistory(vm, mask);
 }
 
+void SCMDebug::inheritHook(VM* from, VM* to)
+{
+  to->hookfn = from->hookfn;
+  if (from->debug.mask == 0)
+    return;
+  if (from->debug.hook != NULL)
+    sethook(to, from->debug.hook, from->debug.mask, from->debug.basecount);
+  else
+    setschemehook(to, from->debug.mask, from->debug.basecount);
+}
+
 /*
 ** Turn the engine off and drop both hooks.
 */

@@ -917,6 +917,28 @@ const char* scm_tostring(VM* vm, ValueT* p, int* len)
 
 // ---------- debugger (Phase 2) ----------
 
+void scm_sethook(VM* vm, ScmHookFn fn, int mask, int count)
+{
+  if (fn == NULL)
+    mask = 0;
+  SCMDebug::sethook(vm, fn, mask, count);
+}
+
+ScmHookFn scm_gethook(VM* vm)
+{
+  return vm->debug.hook;
+}
+
+int scm_gethookmask(VM* vm)
+{
+  return vm->debug.mask;
+}
+
+int scm_gethookcount(VM* vm)
+{
+  return vm->debug.basecount;
+}
+
 bool scm_getstack(VM* vm, int level, scm_Debug* ar)
 {
   return SCMDebug::getstack(vm, level, ar);

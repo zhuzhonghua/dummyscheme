@@ -20,6 +20,10 @@ using namespace Scheme;
 
 namespace Scheme {
 
+/* Text of the memory error, interned once in GlobalVM::init so that raising
+   it never allocates. */
+static const char* const MEMERRMSG = "not enough memory";
+
 void Print0(FILE* file, const char* fmt, ...)
 {
   va_list ap;
@@ -3439,6 +3443,7 @@ void GlobalVM::init()
   setstr(&indexmeta, strintern(indexc, (int)strlen(indexc)));
   const char* newindexc = "__newindex";
   setstr(&newindexmeta, strintern(newindexc, (int)strlen(newindexc)));
+  setstr(&memerrmsg, strintern(MEMERRMSG, (int)strlen(MEMERRMSG)));
   constvalinit(vm);
   SCMBasic::init(vm);
   SCMMath::init(vm);
@@ -3481,6 +3486,7 @@ GlobalVM::GlobalVM(ScmAlloc a, void* ud):
   uniquen(0), g(this)
 {
   ac0 = Sundefined;  /* ac0 is a GC root (traced in fullmark); init before any alloc */
+  setnull(&memerrmsg);  /* same reason: traced before init() interns the text */
   iport = NULL;      /* same reason: fullgc traces both before init() fills them */
   oport = NULL;
   makeseed();
@@ -3526,6 +3532,8 @@ void* GlobalVM::realloc(void* ptr, size_t osize, size_t nsize)
   {
     getgc()->fullgc();
     block = frealloc(allocud, ptr, osize, nsize);
+    if (block == NULL)
+      memoryerror();
   }
   if (osize < nsize) memset((byte*)block + osize, 0, nsize - osize);
   getgc()->debt(debt + nsize - osize);
@@ -3542,12 +3550,28 @@ void* GlobalVM::alloc(size_t size)
   {
     getgc()->fullgc();
     block = frealloc(allocud, NULL, 0, size);
+    if (block == NULL)
+      memoryerror();
   }
   memset(block, 0, size);
   getgc()->debt(debt + size);
   debt = getgc()->debt();
   DebugMem(Print("alloc mem(%u) -> %p\n", size, block));
   return block;
+}
+
+/* Nothing is allocated here on purpose: the allocator just refused, so
+   interning a message or copying the text would fail in turn.  The message
+   is the one built in init; parking it in ac0 keeps it alive and makes it
+   the value pcall hands back. */
+void GlobalVM::memoryerror()
+{
+  if (isstr(&memerrmsg))
+  {
+    setstr(&ac0, strref(&memerrmsg));
+    throw vtstr(&ac0);
+  }
+  throw MEMERRMSG;  /* too early: init() has not interned the text yet */
 }
 
 StrObj* GlobalVM::newstr(int len, int h)
@@ -3608,6 +3632,13 @@ StrObj* GlobalVM::strintern(const char* str)
 StrObj* GlobalVM::ninstrintern(const char* str, int len)
 {
   return (StrObj*)getobjgroup()->recobj(newstr(str, len, -1));
+}
+
+StrObj* GlobalVM::errvalue(const char* err)
+{
+  if (err != NULL && isstr(&memerrmsg) && err == vtstr(&memerrmsg))
+    return strref(&memerrmsg);
+  return ninstrintern(err ? err : "", err ? (int)strlen(err) : 0);
 }
 
 StrObj* GlobalVM::strintern(const char* str, int len)
@@ -3759,7 +3790,7 @@ bool GlobalVM::pcall(ValueT* fn, ValueT** argv, int argc, ValueT* out)
     return true;
   }
   CATCH(err) {
-    setstr(out, G(vm)->ninstrintern(err ? err : "", err ? (int)strlen(err) : 0));
+    setstr(out, G(vm)->errvalue(err));
     return false;
   }
 }

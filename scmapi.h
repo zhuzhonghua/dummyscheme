@@ -313,6 +313,25 @@ SCM_API const char* scm_userdata_typename(VM* vm, ValueT* p);
 SCM_API const char* scm_tostring(VM* vm, ValueT* p, int* len);
 
 // ---------- debugger (Phase 2) ----------
+// Installs a C hook, in the shape of lua_sethook: `mask` selects the events
+// (SCM_MASKCALL / SCM_MASKRET / SCM_MASKLINE / SCM_MASKCOUNT), `count` is the
+// instruction interval of the count event and is 0-safe for the others.  A
+// NULL fn (or mask 0) turns the hook off again.
+//
+// There is one slot, exactly like Lua: installing a hook drops whatever was
+// installed before, so a host hook and the script's own debug-sethook cannot
+// both be active.  The hook runs on the VM's thread, at an instruction
+// boundary, and may call back into the API.
+//
+// A host stops a runaway script from the hook by calling scm_error (the
+// analogue of lua_error): the error travels like any other, so pcall / xpcall
+// and scm_apply report it -- and a script-level pcall can absorb it.  The
+// hook stays installed after the error, so the next call is bounded again.
+SCM_API void      scm_sethook(VM* vm, ScmHookFn fn, int mask, int count);
+SCM_API ScmHookFn scm_gethook(VM* vm);      // NULL when no C hook is installed
+SCM_API int       scm_gethookmask(VM* vm);
+SCM_API int       scm_gethookcount(VM* vm); // reload interval of the count event
+
 // The inspected chain: the hook-paused chain while a hook runs, the live
 // chain otherwise.  scm_getstack fills 'ar' from the frame 'level' calls
 // deep (0 = innermost) and returns false when the level is out of range;

@@ -155,6 +155,12 @@ public:
      debug-sethook primitive).  Drops any C hook. */
   static void setschemehook(VM* vm, int mask, int count);
 
+  /* Give `to` (a fresh coroutine stack) the hook state of `from`, the way
+     lua_newthread copies hook / hookmask / basehookcount to a new thread.
+     Without it a script could step outside the host's budget just by
+     resuming a coroutine. */
+  static void inheritHook(VM* from, VM* to);
+
   /* Turn a hook spec -- a symbol or a list of the symbols 'call / 'ret /
      'line / 'count -- into a ScmHookMask bit set; raises on anything
      else.  'tail-call is reported to hooks under SCM_MASKCALL but is not
