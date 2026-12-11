@@ -597,22 +597,25 @@ CallFrame* VM::newfrm(CallFrame* frm, ValueT* base, int argnum, int arity)
 {
   VM* vm = this;
   StackSegment* seg = frm != NULL ? frm->seg : NULL;
+  /* The frame is a root through curfrm, and its ctor starts with an empty trace
+     range.  Keep it empty: newsegment() below may run a cycle, and visit()
+     walks [base, top), which is not a legal range until the segment is known. */
   CallFrame* newfrm = curfrm = Sr0(vm, CallFrame);
   newfrm->prev = frm;
   newfrm->seg = seg;
-  newfrm->base = newfrm->start = frm != NULL ? base : NULL;
-  newfrm->top = newfrm->base + 1 + arity;
   if (frm) newfrm->env = frm->env;
-  if (frm == NULL || seg->frozen > 0 || newfrm->top >= seg->end())
+  if (frm == NULL || seg->frozen > 0 || base + 1 + arity >= seg->end())
   {
     seg = G(vm)->newsegment(arity + 2);
     newfrm->seg = seg;
     newfrm->base = newfrm->start = seg->first();
-    newfrm->top = newfrm->base + 1 + arity;
-    Assert(vm, newfrm->top < seg->end(), "alloc stack seg error in newfrm, arity: %d too big", arity);
     for (int i = 0; i <= argnum; i++)
       *(newfrm->base + i) = frm != NULL ? *(base + i) : Svoidref;
   }
+  else
+    newfrm->base = newfrm->start = base;
+  newfrm->top = newfrm->base + 1 + arity;
+  Assert(vm, newfrm->top < seg->end(), "alloc stack seg error in newfrm, arity: %d too big", arity);
   return newfrm;
 }
 
@@ -2378,15 +2381,20 @@ static CallFrame* recallforce(VM* vm, CallFrame* frm, ValueT* base)
   ClosureObj* newcall = prom->cell->clo;
   frm->start = base;
   frm->force = prom;
-  frm->top = frm->base + 1 + newcall->lambda->top;
-  if (frm->seg->frozen > 0 || frm->top >= frm->seg->end())
+  /* Candidate range only: it deliberately reaches past the segment end to test
+     for it, and newsegment() below may collect while it is still unwritten.
+     visit() walks [base, top), so the frame must keep the old, consistent pair
+     until the segment decision is made. */
+  ValueT* top = frm->base + 1 + newcall->lambda->top;
+  if (frm->seg->frozen > 0 || top >= frm->seg->end())
   {
     StackSegment* seg = G(vm)->newsegment(newcall->lambda->top + 2);
     frm->seg = seg;
     frm->base = seg->first();
-    frm->top = frm->base + 1 + newcall->lambda->top;
-    Assert(vm, frm->top < seg->end(), "alloc stack seg error in ctorfrm, arity: %d too big", newcall->lambda->top);
+    top = frm->base + 1 + newcall->lambda->top;
+    Assert(vm, top < seg->end(), "alloc stack seg error in ctorfrm, arity: %d too big", newcall->lambda->top);
   }
+  frm->top = top;
   for (int j = 0; j <= newcall->lambda->argnum; j++)
     *(frm->base+j) = base+j;
   setclosure(frm->base, newcall);
@@ -2476,15 +2484,16 @@ static CallFrame* ctorclosurefrm(VM* vm, bool istail, CallFrame* frm, ValueT* ba
       frm->force = promiseref(prom);
     }
     if (callstate->unwind) frm->unwind = callstate->unwind;
-    frm->top = frm->base + 1 + newcall->lambda->top;
-    if (frm->seg->frozen > 0 || frm->top >= frm->seg->end())
+    ValueT* top = frm->base + 1 + newcall->lambda->top;
+    if (frm->seg->frozen > 0 || top >= frm->seg->end())
     {
       StackSegment* seg = G(vm)->newsegment(newcall->lambda->top + 2);
       frm->seg = seg;
       frm->base = seg->first();
-      frm->top = frm->base + 1 + newcall->lambda->top;
-      Assert(vm, frm->top < seg->end(), "alloc stack seg error in ctorfrm, arity: %d too big", newcall->lambda->top);
+      top = frm->base + 1 + newcall->lambda->top;
+      Assert(vm, top < seg->end(), "alloc stack seg error in ctorfrm, arity: %d too big", newcall->lambda->top);
     }
+    frm->top = top;
     int j = 0;
     for (; j <= newcall->lambda->argnum; j++)
       *(frm->base+j) = base+j;
