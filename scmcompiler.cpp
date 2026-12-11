@@ -350,7 +350,7 @@ void SCompiler::compilelambda0(int target, int line, ValueT* param, ValueT* body
   newlambda->vars = Sr0(vm, LambdaVarsObj);
   newlambda->source = lambda->source;
   newlambda->defline = line;
-  SCompiler compiler(vm, newlambda, this);
+  SCompiler compiler(vm, newlambda, this, env);
   compiler.prevline = newlambda->defline;
   initlambdaparam(vm, newlambda, param);
   compiler.compileseqpre(body);
@@ -672,7 +672,7 @@ void SCompiler::compiledefsyntax(ValueT* expr)
   if (vars)
     vars->addsyntax(vm, syntaxo);
   else
-    GEnv(vm)->set(vm, name, syntaxvt);
+    env->set(vm, name, syntaxvt);
 }
 
 void SCompiler::compileappargs(int target, ValueT* expr)
@@ -1035,10 +1035,11 @@ SyntaxPtr SCompiler::getsyntax0(SymPtr symtype)
     enclosing->lambda->vars->looksyntax(symtype, &syntax);
   if (!syntax)
   {
-    ValueT syntaxvt;
-    GEnv(vm)->get(symtype, &syntaxvt);
-    if (issyntax(&syntaxvt))
-      syntax = syntaxref(&syntaxvt);
+    /* The env is either the global table or a table whose __index points at
+       it, so one lookup covers both the local and the inherited macros. */
+    ValueT* syntaxvt = env->get(symtype);
+    if (syntaxvt && issyntax(syntaxvt))
+      syntax = syntaxref(syntaxvt);
   }
   return syntax;
 }

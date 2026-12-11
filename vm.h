@@ -1491,6 +1491,8 @@ public:
   int seed;
   scm_uint randstate;  /* SRFI-27 random source state */
   ValueT registry;  /* GC-root value registry; traced in fullmark */
+  ValueT compiling;  /* lambda being compiled: gettoplambda() falls back to it, so
+                        compile errors report the source they come from */
 protected:
   void init();
   void initprimitive();
@@ -1516,6 +1518,7 @@ public:
     gc->trace(registry);
     gc->trace(ac0);
     gc->trace(genv);
+    gc->trace(compiling);
     gc->trace(indexmeta);
     gc->trace(newindexmeta);
     gc->trace(memerrmsg);

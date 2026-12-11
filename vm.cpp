@@ -499,6 +499,20 @@ ValueT VM::evalstr(const char* str)
   return g->evalstr(str);
 }
 
+/* A compile error is raised before any frame is pushed, so gettoplambda()
+   cannot see the lambda under construction.  Publish it for the duration of
+   the compile and put the previous one back on the way out, exceptions
+   included. */
+struct CompilingGuard {
+  GlobalVM* g;
+  ValueT prev;
+  CompilingGuard(GlobalVM* gs, ValueT* lam): g(gs) {
+    prev = g->compiling;
+    g->compiling = *lam;
+  }
+  ~CompilingGuard() { g->compiling = prev; }
+};
+
 ValueT VM::compile(const char* str, const char* sourcename, ValueT* env)
 {
   VM* vm = this;
@@ -520,7 +534,8 @@ ValueT VM::compile(const char* str, const char* sourcename, ValueT* env)
   LambdaPtr lambda = NULL;
   setlambda(lambdavt, lambda = Sr0(vm, LambdaObj));
   lambda->source = strref(source);
-  SCompiler compiler(vm, lambda, NULL);
+  CompilingGuard _compiling_(g, lambdavt);
+  SCompiler compiler(vm, lambda, NULL, hashtableref(env ? env : g->getgenvref()));
   compiler.compileseqpre(expr);
   compiler.compile(1, expr, Sreturn, true);
 
@@ -546,7 +561,13 @@ ValueT VM::compile(ValueT* expr, ValueT* env)
   setlambda(lambdavt, lambda = Sr0(vm, LambdaObj));
   lambda->source = strref(source);
   lambda->defline = 0;
-  SCompiler compiler(vm, lambda, NULL);
+  CompilingGuard _compiling_(g, lambdavt);
+  SCompiler compiler(vm, lambda, NULL, hashtableref(env ? env : g->getgenvref()));
+  /* Same two steps the loader uses on a top level form: the pre-pass registers
+     the macro definitions of a begin body, then the form is compiled.  It only
+     walks a list, so a datum like a bare symbol goes straight to compile. */
+  if (ispair(annotatevt(exprvt)))
+    compiler.compileseqpre(exprvt);
   compiler.compile(1, exprvt, Sreturn, true);
 
   ClosurePtr closure = g->newclosure(1);
@@ -3502,7 +3523,10 @@ static ValueT scm_stub_eval(VM* vm, ValueT* rest)
   {
     env = Scar(Scdr(rest));
     AssertArg(vm, ishashtable(env), METHOD, env, "not an environment (hash-table)");
-    if (env != G(vm)->getgenvref() && isnull(hashtableref(env)->getmetatable()))
+    /* The global table has no metatable of its own to point at, and one that
+       points at itself would recurse: a copy of it given as a value is still
+       the same table, so compare the tables, not the slots. */
+    if (hashtableref(env) != G(vm)->getgenv() && isnull(hashtableref(env)->getmetatable()))
     {
       Sgcvar1(vm, mt);
       sethashtable(mt, Sr1(vm, HashTableObj, vm));
@@ -3588,6 +3612,7 @@ GlobalVM::GlobalVM(ScmAlloc a, void* ud):
   setnull(&memerrmsg);  /* same reason: traced before init() interns the text */
   iport = NULL;      /* same reason: fullgc traces both before init() fills them */
   oport = NULL;
+  setnull(&compiling);  /* same reason: traced before the first compile */
   makeseed();
   randstate = (scm_uint)seed;
   init();
@@ -3771,7 +3796,7 @@ LambdaPtr GlobalVM::gettoplambda()
   VM* vm = mainstk();
   CallFrame* frm  = vm->curfrm;
   if (frm == NULL)  // compile/lex error, no frame is pushed yet
-    return NULL;
+    return istype(&compiling, VT_REF_LAMBDA) ? lambdaref(&compiling) : NULL;
   ValueT* base = frm->base;
   ValueT* basevt = stkvt(0);
   if (!isclosure(basevt))
@@ -3799,7 +3824,8 @@ bool GlobalVM::dolex(Lexer* lex, StrPtr source)
     Print("\n");
 #endif
 
-    SCompiler compiler(vm, lambda, NULL);
+    CompilingGuard _compiling_(g, lambdavt);
+    SCompiler compiler(vm, lambda, NULL, getgenv());
     compiler.prevline = lambda->defline;
     compiler.compile(1, expr, Sreturn, true);
 

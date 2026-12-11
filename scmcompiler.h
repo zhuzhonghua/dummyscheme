@@ -133,8 +133,8 @@ struct SyntaxObj : public RefObject {
 
 class SCompiler {
 public:
-  SCompiler(VM* v, LambdaPtr lam, SCompiler* enclosing):
-    vm(v), lambda(lam), enclose(enclosing),
+  SCompiler(VM* v, LambdaPtr lam, SCompiler* enclosing, HashTableObj* e):
+    vm(v), lambda(lam), enclose(enclosing), env(e),
     prevline(0), name2hystk(v) {}
   ~SCompiler();
 public:
@@ -183,6 +183,9 @@ public:
   ValueT defs;
   StkVar name2hystk;
   LambdaPtr lambda;
+  /* Table that top level definitions go to: outers[0] of the closure being
+     built, which is the global env for code loaded from a file. */
+  HashTableObj* env;
   VM* vm;
 };
 
