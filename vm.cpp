@@ -3479,6 +3479,47 @@ static void constvalinit(VM* vm)
   G(vm)->kconst[K_UNQUOTES] = &G(vm)->uquotesvt;
 }
 
+/* (eval expr [env]) -- compiles the datum and applies the resulting closure.
+   `env` is a hash-table used as the closure's outers[0]; when it has no
+   metatable, __index is pointed at the global environment so the standard
+   bindings stay visible.  Without `env` the datum is compiled in genv.  Errors
+   propagate as they do from any other call. */
+static ValueT scm_stub_eval(VM* vm, ValueT* rest)
+{
+  static const char* METHOD = "eval";
+  int n = SCM::length(vm, rest, METHOD);
+  Assert(vm, n == 1 || n == 2, "%s: expected 1 or 2 arguments", METHOD);
+
+  /* The closure runs in a fresh frame chain (invokecall builds one from NULL),
+     so park the caller's frames and dynamic-wind chain first and let the
+     destructor put them back: the running script keeps its current port and
+     error context after the call returns. */
+  ReserveStack _reservestk_(vm);
+  Sgcvar2(vm, expr, fn);
+  *expr = *Scar(rest);
+  ValueT* env = NULL;
+  if (n == 2)
+  {
+    env = Scar(Scdr(rest));
+    AssertArg(vm, ishashtable(env), METHOD, env, "not an environment (hash-table)");
+    if (env != G(vm)->getgenvref() && isnull(hashtableref(env)->getmetatable()))
+    {
+      Sgcvar1(vm, mt);
+      sethashtable(mt, Sr1(vm, HashTableObj, vm));
+      hashtableref(mt)->set(vm, &G(vm)->indexmeta, G(vm)->getgenvref());
+      hashtableref(env)->setmetatable(mt);
+    }
+  }
+  *fn = vm->compile(expr, env);
+  return SCM::invokecall(vm, fn, NULL, 0);
+}
+
+/* (interaction-environment) -- the global environment table as a value. */
+static ValueT scm_stub_interaction_environment(VM* vm)
+{
+  return *G(vm)->getgenvref();
+}
+
 void GlobalVM::init()
 {
   VM* vm = mainstk();
@@ -3514,6 +3555,13 @@ void GlobalVM::init()
   regComplex("%values->list", NATIVE_COMPLEX_VALUES2LIST);
   regComplex("coroutine-resume", NATIVE_COMPLEX_COROUTINE_RESUME);
   regComplex("coroutine-yield", NATIVE_COMPLEX_COROUTINE_YIELD);
+
+  const RegCProc evalprocs[] = {
+    RegCProc("eval", scm_stub_eval, true),
+    RegCProc("interaction-environment", scm_stub_interaction_environment),
+    RegCProc(NULL, -1)
+  };
+  regcfunc(vm, evalprocs);
 
   /* Scheme bootstrap code (was init.scm) */
   SCMInit::init(vm);
