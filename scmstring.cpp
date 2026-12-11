@@ -972,6 +972,9 @@ static ValueT scm_stub_string_unpack(VM* vm, ValueT* p, ValueT* args)
   AssertArg(vm, pos >= 0 && pos <= s->len, METHOD, NULL, " position out of bounds");
 
   ArrayObj* vals = Sr0(vm, ArrayObj);
+  Sgcvar1(vm, valsroot);     /* vals is filled across many allocations (strintern,
+                                cons, ...); keep it rooted until packvalues. */
+  setarray(valsroot, vals);
   int endian = 0;
   int fi = 0;        /* format index */
   int off = pos;     /* data offset, 0-based */
@@ -1087,6 +1090,8 @@ static ValueT scm_stub_string_unpack(VM* vm, ValueT* p, ValueT* args)
   vals->add(vm, &out);
 
   ArrayObj* cells = Sr0(vm, ArrayObj);
+  Sgcvar1(vm, cellsroot);     /* cells holds the intermediate pairs that lst walks. */
+  setarray(cellsroot, cells);
   ValueT* lst = Snullref;
   for (int k = vals->arrayn() - 1; k >= 0; k--)
   {

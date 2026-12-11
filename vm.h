@@ -1200,7 +1200,10 @@ public:
   int getstate() { return state; }
   void fullgc();
 
-  void condgc() { if (threshold > 0 && debtbytes > threshold) fullgc(); }
+  /* Pure query: should a cycle run now?  Kept apart from fullgc() so a caller
+     can ask at a point where collecting is not yet safe, root whatever it must
+     keep, and only then collect. */
+  bool needgc() { return threshold > 0 && debtbytes > threshold; }
 
   void toDel(RefPtr ref);
 

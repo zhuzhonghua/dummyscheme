@@ -269,6 +269,20 @@ RefPtr RefObjGroup::recobj(RefPtr ref)
 {
   addref(ref, curIdx);
   ref->gcmark(bitmask[curIdx]);
+
+  /* The object carries the bit of the current set, and every cycle starts by
+     swapping the sets, so a collection started here would judge it in the other
+     set against the other bit and free it at once, while the caller is still
+     filling it in.  Root it through a StkVar for the duration of that one cycle
+     and it -- and everything it already points to -- survives. */
+  SGC* gc = g->getgc();
+  if (gc->needgc())
+  {
+    VM* vm = g->mainstk();
+    Sgcvar1(vm, keep);
+    setref(keep, ref);
+    gc->fullgc();
+  }
   return ref;
 }
 
@@ -3052,7 +3066,6 @@ void VM::execute0(CallFrame* frm)
     SCMDebug::traceexec(vm, frm, pc);
   i = lambda->fetchi(pc);
   //checkgc();
-  g->getgc()->condgc();
   icode = GET_OP(i);
   switch(icode) {
   case OP_CONSEXT: {
@@ -3459,6 +3472,8 @@ GlobalVM::GlobalVM(ScmAlloc a, void* ud):
   uniquen(0), g(this)
 {
   ac0 = Sundefined;  /* ac0 is a GC root (traced in fullmark); init before any alloc */
+  iport = NULL;      /* same reason: fullgc traces both before init() fills them */
+  oport = NULL;
   makeseed();
   randstate = (scm_uint)seed;
   init();
