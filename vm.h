@@ -989,10 +989,15 @@ struct DynamicEnv {
   void visit(VM*);
 };
 
+#define MAXFRMPOOL 64
+
 struct CallFrame : public RefObject {
-  CallFrame():unwind(NULL), force(NULL), dynwind(NULL),
-    pc(-1), oldpc(-1), tailcall(false),
-    prev(NULL),seg(NULL),start(NULL),base(NULL),top(NULL) {}
+  CallFrame() { reinit(); }
+
+  /* Reset every field the constructor sets.  A pooled frame is reused without
+     running the constructor, so this list is the single source of truth;
+     gcnxt / marked / gclist belong to RefObject and must stay untouched. */
+  void reinit();
 
   void setpc(int p) { pc = p; }
   int getpc() { return pc; }
@@ -1004,6 +1009,7 @@ struct CallFrame : public RefObject {
   int pc;
   int oldpc;      /* last pc traced by the hook engine in this frame */
   bool tailcall;  /* frame was entered by a tail call */
+  CallFrame* poolnext;  /* free-list link; only meaningful while returned */
   StackSegment* seg;
   CallFrame* prev;
   ValueT* start;
@@ -1418,7 +1424,6 @@ public:
   int uniquen;
 
 public:
-public:
   void dorepl();
   void loadfile(const char* fname);
   ValueT evalstr(const char* str);
@@ -1443,6 +1448,12 @@ public:
 public:
   ClosurePtr newclosure(int n);
   StackSegment* newsegment(int n);
+
+  /* Frame pool: a cache, not a GC root.  A full cycle unlinks the pool
+     before marking, so the frames it held are swept in that same cycle. */
+  CallFrame* getframe();
+  void putframe(CallFrame*);
+  void flushcaches();
 public:
   void* alloc(size_t size);
   void* realloc(void* ptr, size_t osize, size_t nsize);
@@ -1535,6 +1546,11 @@ protected:
   SGC gc;
   Interns intern;
   ValueT genv;   /* VT_REF_HASH: the global environment table */
+
+  /* Reuse cache for CallFrame.  Kept out of fullmark on purpose: it survives
+     only between full cycles, and flushcaches() drops it at the start of one. */
+  CallFrame* frmpool;
+  int frmpooln;
 };
 
 struct LocalVar {

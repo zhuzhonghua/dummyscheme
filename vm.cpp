@@ -633,6 +633,23 @@ void* VM::realloc(void* ptr, size_t osize, size_t nsize)
   return g->realloc(ptr, osize, nsize);
 }
 
+void CallFrame::reinit()
+{
+  pc = -1;
+  oldpc = -1;
+  tailcall = false;
+  poolnext = NULL;
+  seg = NULL;
+  prev = NULL;
+  start = NULL;
+  base = NULL;
+  top = NULL;
+  unwind = NULL;
+  force = NULL;
+  dynwind = NULL;
+  env = DynamicEnv();
+}
+
 CallFrame* VM::rtnfrm(CallFrame* frm)
 {
   if (frm->unwind)
@@ -640,7 +657,17 @@ CallFrame* VM::rtnfrm(CallFrame* frm)
     frm->unwind(this, frm);
     frm->unwind = NULL;
   }
-  return curfrm = frm->prev;
+  /* Take prev first: reinit() clears it, and callrtnfrm still compares the
+     returned address with vm->c0 afterwards. */
+  CallFrame* prev = frm->prev;
+  curfrm = prev;
+  /* A frame captured by a continuation is still the target of cont->frm, so
+     it must describe the same call after it returns; the pool would reuse it
+     for a different one.  Frames with no prev are chain roots (the chunk body
+     of a VM or coroutine) and stay reachable through c0. */
+  if (prev != NULL && (frm->seg == NULL || frm->seg->frozen == 0))
+    G(this)->putframe(frm);
+  return prev;
 }
 
 CallFrame* VM::newfrm(CallFrame* frm, ValueT* base, int argnum, int arity)
@@ -650,7 +677,10 @@ CallFrame* VM::newfrm(CallFrame* frm, ValueT* base, int argnum, int arity)
   /* The frame is a root through curfrm, and its ctor starts with an empty trace
      range.  Keep it empty: newsegment() below may run a cycle, and visit()
      walks [base, top), which is not a legal range until the segment is known. */
-  CallFrame* newfrm = curfrm = Sr0(vm, CallFrame);
+  CallFrame* newfrm = G(vm)->getframe();
+  if (newfrm == NULL)
+    newfrm = Sr0(vm, CallFrame);
+  curfrm = newfrm;
   newfrm->prev = frm;
   newfrm->seg = seg;
   if (frm) newfrm->env = frm->env;
@@ -810,6 +840,9 @@ void SGC::touchchild(RefPtr ptr)
 void SGC::fullgc()
 {
   VM* vm = g->mainstk();
+  /* A full cycle drops every cache first, so nothing cached is reachable
+     while this round marks. */
+  g->flushcaches();
   /* Move the live set to the other set, so this cycle judges every object
      that already existed.  Without the swap the current set is swept against
      the very bit each object was created with and nothing can ever die. */
@@ -3608,6 +3641,8 @@ GlobalVM::GlobalVM(ScmAlloc a, void* ud):
   intern(this), cacheGroup(this),
   uniquen(0), g(this)
 {
+  frmpool = NULL;
+  frmpooln = 0;
   ac0 = Sundefined;  /* ac0 is a GC root (traced in fullmark); init before any alloc */
   setnull(&memerrmsg);  /* same reason: traced before init() interns the text */
   iport = NULL;      /* same reason: fullgc traces both before init() fills them */
@@ -3739,6 +3774,37 @@ StackSegment* GlobalVM::newsegment(int nslots)
     nslots = SEGMENT_SLOTS_SIZE;
   int size = StackSegment::totalsize(nslots);
   return (StackSegment*)getobjgroup()->recobj(new (alloc(size)) StackSegment(nslots));
+}
+
+CallFrame* GlobalVM::getframe()
+{
+  CallFrame* f = frmpool;
+  if (f == NULL)
+    return NULL;
+  frmpool = f->poolnext;
+  frmpooln--;
+  f->reinit();
+  return f;
+}
+
+void GlobalVM::putframe(CallFrame* f)
+{
+  if (frmpooln >= MAXFRMPOOL)
+    return;
+  f->reinit();
+  f->poolnext = frmpool;
+  frmpool = f;
+  frmpooln++;
+}
+
+void GlobalVM::flushcaches()
+{
+  /* Unlink before the cycle marks anything: after swapobjset() the frames
+     carry no bit of the new round, so this very cycle frees them.  Leaving
+     the list in place would keep them alive one round longer and break the
+     "a full collection drops every cache" contract. */
+  frmpool = NULL;
+  frmpooln = 0;
 }
 
 StrObj* GlobalVM::strintern(const char* str, ValueT* out)
