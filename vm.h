@@ -1381,11 +1381,21 @@ protected:
    G(vm)->regcproc(*l);                                      \
  }while(0)
 
-#define REGCPROC(CTYPE, n, cp)                                      \
-  RegCProc(const char* na, CTYPE f, bool rest):                     \
-    name(na),complexid(-1),argnum(n),argrest(rest) { cf. cp = f; }  \
-  RegCProc(const char* na, CTYPE f):                                \
-    name(na),complexid(-1),argnum(n),argrest(false) { cf. cp = f; }
+#define REGCPROC(CTYPE, n, cp)                                          \
+  RegCProc(const char* na, CTYPE f, bool rest):                         \
+    name(na),complexid(-1),argnum(n),argrest(rest),argcursor(false) {   \
+      cf. cp = f;                                                       \
+    }                                                                   \
+  RegCProc(const char* na, CTYPE f):                                    \
+    name(na),complexid(-1),argnum(n),argrest(false),argcursor(false) {  \
+      cf. cp = f;                                                       \
+    }
+
+#define REGCPROV(CTYPE, n, cv)                                         \
+  RegCProc(const char* na, CTYPE f):                                   \
+    name(na),complexid(-1),argnum((n)+1),argrest(true),argcursor(true) {\
+      cf. cv = f;                                                      \
+    }
 
 struct RegCProc {
   const char* name;
@@ -1395,11 +1405,16 @@ struct RegCProc {
   CProc cf;
   int argnum;
   bool argrest;
+  bool argcursor;
 
   RegCProc(const char* na, int i):
-    name(na),complexid(i),argnum(0),argrest(false) { cf.cp0 = NULL; }
+    name(na),complexid(i),argnum(0),argrest(false),argcursor(false) {
+      cf.cp0 = NULL;
+    }
   RegCProc(const char* na, CProc0 f):
-    name(na),complexid(-1),argnum(0),argrest(false) { cf.cp0 = f; }
+    name(na),complexid(-1),argnum(0),argrest(false),argcursor(false) {
+      cf.cp0 = f;
+    }
 
   REGCPROC(CProc1, 1, cp1)
   REGCPROC(CProc2, 2, cp2)
@@ -1411,6 +1426,17 @@ struct RegCProc {
   REGCPROC(CProc8, 8, cp8)
   REGCPROC(CProc9, 9, cp9)
   REGCPROC(CProc10, 10, cp10)
+
+  REGCPROV(CProcVar0, 0, cv0)
+  REGCPROV(CProcVar1, 1, cv1)
+  REGCPROV(CProcVar2, 2, cv2)
+  REGCPROV(CProcVar3, 3, cv3)
+  REGCPROV(CProcVar4, 4, cv4)
+  REGCPROV(CProcVar5, 5, cv5)
+  REGCPROV(CProcVar6, 6, cv6)
+  REGCPROV(CProcVar7, 7, cv7)
+  REGCPROV(CProcVar8, 8, cv8)
+  REGCPROV(CProcVar9, 9, cv9)
 };
 
 enum NATIVE_COMPLEX_PROC {
