@@ -187,6 +187,7 @@ struct Lbuffer {
 typedef void * (*ScmAlloc) (void *ud, void *ptr, size_t osize, size_t nsize);
 
 struct ValueT;
+struct ValueTArgs;
 typedef ValueT (*CProc0)(VM* vm);
 typedef ValueT (*CProc1)(VM* vm, ValueT*);
 typedef ValueT (*CProc2)(VM* vm, ValueT*, ValueT*);
@@ -198,6 +199,19 @@ typedef ValueT (*CProc7)(VM* vm, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, Va
 typedef ValueT (*CProc8)(VM* vm, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*);
 typedef ValueT (*CProc9)(VM* vm, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*);
 typedef ValueT (*CProc10)(VM* vm, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*);
+
+/* Cursor-based variadic stubs: N fixed ValueT* arguments, then the
+   remaining arguments are read through scm_args_next. */
+typedef ValueT (*CProcVar0)(VM* vm, ValueTArgs* args);
+typedef ValueT (*CProcVar1)(VM* vm, ValueT*, ValueTArgs* args);
+typedef ValueT (*CProcVar2)(VM* vm, ValueT*, ValueT*, ValueTArgs* args);
+typedef ValueT (*CProcVar3)(VM* vm, ValueT*, ValueT*, ValueT*, ValueTArgs* args);
+typedef ValueT (*CProcVar4)(VM* vm, ValueT*, ValueT*, ValueT*, ValueT*, ValueTArgs* args);
+typedef ValueT (*CProcVar5)(VM* vm, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueTArgs* args);
+typedef ValueT (*CProcVar6)(VM* vm, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueTArgs* args);
+typedef ValueT (*CProcVar7)(VM* vm, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueTArgs* args);
+typedef ValueT (*CProcVar8)(VM* vm, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueTArgs* args);
+typedef ValueT (*CProcVar9)(VM* vm, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueT*, ValueTArgs* args);
 
 union CProc {
   CProc0 cp0;
@@ -211,6 +225,16 @@ union CProc {
   CProc8 cp8;
   CProc9 cp9;
   CProc10 cp10;
+  CProcVar0 cv0;
+  CProcVar1 cv1;
+  CProcVar2 cv2;
+  CProcVar3 cv3;
+  CProcVar4 cv4;
+  CProcVar5 cv5;
+  CProcVar6 cv6;
+  CProcVar7 cv7;
+  CProcVar8 cv8;
+  CProcVar9 cv9;
 };
 
 struct RefObject;
