@@ -3531,7 +3531,8 @@ void GlobalVM::makeseed()
   Debug(Print("vm make seed %d time %d\n", seed, h));
 }
 
-void GlobalVM::regNative(const char* name, CProc f, int argn, bool rest)
+void GlobalVM::regNative(const char* name, CProc f, int argn, bool rest,
+    bool cursor)
 {
   VM* vm = mainstk();
   ValueT symvt;
@@ -3539,7 +3540,7 @@ void GlobalVM::regNative(const char* name, CProc f, int argn, bool rest)
   ValueT* existing = getgenv()->get(&symvt);
   Assert(this, !existing, "key already exists %s", name);
   Sgcvar1(this, cf);
-  setnativeproc(cf, Sr4(vm, NativeProcObj, sym, f, argn, rest));
+  setnativeproc(cf, Sr5(vm, NativeProcObj, sym, f, argn, rest, cursor));
   getgenv()->set(vm, &symvt, cf);
   DebugReg(Print("register global native proc %s[hash %d]\n", name, sym->hash));
 }
@@ -3560,8 +3561,8 @@ void GlobalVM::regComplex(const char* name, int id)
 
 void GlobalVM::regcproc(RegCProc reg)
 {
-  if (reg.cf.cp0)
-    regNative(reg.name, reg.cf, reg.argnum, reg.argrest);
+  if (reg.complexid < 0)
+    regNative(reg.name, reg.cf, reg.argnum, reg.argrest, reg.argcursor);
   else
     regComplex(reg.name, reg.complexid);
 }

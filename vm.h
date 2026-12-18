@@ -1501,7 +1501,8 @@ public:
 
   void regcproc(RegCProc regc);
   void regComplex(const char* name, int id);
-  void regNative(const char* name, CProc f, int n, bool rest);
+  void regNative(const char* name, CProc f, int n, bool rest,
+      bool cursor);
 public:
   void getuniquesym(SymPtr sym, ValueT* out);
   int uniquen;
@@ -1835,13 +1836,16 @@ struct HygieneSymObj : public RefObject {
 };
 
 struct NativeProcObj : public RefObject {
-  NativeProcObj(SymPtr s, CProc f, int n, bool rest):
-    var(s), cf(f), complexid(-1), argnum(n), argrest(rest) {}
+  NativeProcObj(SymPtr s, CProc f, int n, bool rest, bool cursor):
+    var(s), cf(f), complexid(-1), argnum(n), argrest(rest),
+    argcursor(cursor) {}
 
   NativeProcObj(SymPtr s, int i):
-    var(s), complexid(i), argnum(-1), argrest(false) { cf.cp0 = NULL; }
+    var(s), complexid(i), argnum(-1), argrest(false), argcursor(false) {
+      cf.cp0 = NULL;
+    }
 
-  bool iscomplex() { return cf.cp0 == NULL; }
+  bool iscomplex() { return complexid >= 0; }
 
   Visit1(var)
   GetSize(NativeProcObj)
@@ -1850,6 +1854,7 @@ struct NativeProcObj : public RefObject {
   CProc cf;
   int argnum;
   bool argrest;
+  bool argcursor;
 
   int complexid;
 };
