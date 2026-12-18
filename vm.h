@@ -954,6 +954,35 @@ struct PairObj : public RefObject {
   ValueT scdr;
 };
 
+/* Cursor over the variadic arguments of a native call.  The VM constructs it
+   for the duration of the call and passes its address to a CProcVarN stub;
+   scm_args_next advances it over the flat caller-frame slots first and then
+   over the tail list (when apply supplied one).  The pointer is only valid
+   until the stub returns. */
+struct ValueTArgs {
+  ValueT* flat;
+  int flatn;
+  ValueT* tail;
+};
+
+inline ValueT* scm_args_next(VM* vm, ValueTArgs* args)
+{
+  (void)vm;
+  if (args->flatn > 0)
+  {
+    args->flatn--;
+    return args->flat++;
+  }
+  if (args->tail != NULL && ispair(args->tail))
+  {
+    ValueT* p = args->tail;
+    args->tail = Scdr(p);
+    return Scar(p);
+  }
+  return NULL;
+}
+
+
 #define CONCAT(A, B) A##B
 #define VARNAME(NAME) CONCAT(NAME, _stk_)
 //#define VARNAME2(NAME) CONCAT(NAME, _gc_)
