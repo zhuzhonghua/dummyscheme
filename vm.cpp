@@ -1758,8 +1758,35 @@ void VM::checkgc()
     g->getgc()->singlestep();
 }
 
-static ValueT scmcallcproc(VM* vm, NativeProcObj* np, ValueT* args)
+static ValueT scmcallcproc(VM* vm, NativeProcObj* np, ValueT* args,
+    ValueTArgs* cursor)
 {
+  if (np->argcursor)
+  {
+    ValueTArgs empty;
+    if (cursor == NULL)
+    {
+      empty.flat = NULL;
+      empty.flatn = 0;
+      empty.tail = NULL;
+      cursor = &empty;
+    }
+    switch(np->argnum) {
+    case 1: return (*np->cf.cv0)(vm, cursor);
+    case 2: return (*np->cf.cv1)(vm, args, cursor);
+    case 3: return (*np->cf.cv2)(vm, args, args+1, cursor);
+    case 4: return (*np->cf.cv3)(vm, args, args+1, args+2, cursor);
+    case 5: return (*np->cf.cv4)(vm, args, args+1, args+2, args+3, cursor);
+    case 6: return (*np->cf.cv5)(vm, args, args+1, args+2, args+3, args+4, cursor);
+    case 7: return (*np->cf.cv6)(vm, args, args+1, args+2, args+3, args+4, args+5, cursor);
+    case 8: return (*np->cf.cv7)(vm, args, args+1, args+2, args+3, args+4, args+5, args+6, cursor);
+    case 9: return (*np->cf.cv8)(vm, args, args+1, args+2, args+3, args+4, args+5, args+6, args+7, cursor);
+    case 10: return (*np->cf.cv9)(vm, args, args+1, args+2, args+3, args+4, args+5, args+6, args+7, args+8, cursor);
+    default:
+      Error(vm, "error happened too many ffi arguments %s", Ssstr(np->var));
+      return Svoidref;
+    }
+  }
   switch(np->argnum) {
   case 0: return (*np->cf.cp0)(vm);
   case 1: return (*np->cf.cp1)(vm, args);
@@ -2933,7 +2960,7 @@ static CallNativeAct callnativeproc(VM* vm, CallFrame* frm, ValueT* proc, int le
       proc[i] = *singlevalue(vm, proc + i, Ssstr(nproc->var));
   }
   ensurearity(vm, proc, len, nproc->argnum, nproc->argrest, Ssstr(nproc->var), state->fromapply);
-  *proc = scmcallcproc(vm, nproc, proc+1);
+  *proc = scmcallcproc(vm, nproc, proc+1, NULL);
   if (state->unwind)
   {
     ValueT* oldbase = frm->base;
@@ -3160,7 +3187,7 @@ static void runthunk(VM* vm, ValueT* proc)
   {
     NativeProcObj* nproc = nativeprocref(proc);
     ValueT dummy;
-    scmcallcproc(vm, nproc, &dummy);
+    scmcallcproc(vm, nproc, &dummy, NULL);
     return;
   }
   ClosurePtr c = closureref(proc);
