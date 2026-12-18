@@ -1367,12 +1367,14 @@ protected:
 #define Snew2(vm, TYPE, a, b) new (vm->alloc(sizeof(TYPE))) TYPE (a, b)
 #define Snew3(vm, TYPE, a, b, c) new (vm->alloc(sizeof(TYPE))) TYPE (a, b, c)
 #define Snew4(vm, TYPE, a, b, c, d) new (vm->alloc(sizeof(TYPE))) TYPE (a, b, c, d)
+#define Snew5(vm, TYPE, a, b, c, d, e) new (vm->alloc(sizeof(TYPE))) TYPE (a, b, c, d, e)
 
 #define Sr0(vm, TYPE) (TYPE*)ObjGroup(vm)->recobj(Snew0(vm, TYPE))
 #define Sr1(vm, TYPE, a) (TYPE*)ObjGroup(vm)->recobj(Snew1(vm, TYPE, a))
 #define Sr2(vm, TYPE, a, b) (TYPE*)ObjGroup(vm)->recobj(Snew2(vm, TYPE, a, b))
 #define Sr3(vm, TYPE, a, b, c) (TYPE*)ObjGroup(vm)->recobj(Snew3(vm, TYPE, a, b, c))
 #define Sr4(vm, TYPE, a, b, c, d) (TYPE*)ObjGroup(vm)->recobj(Snew4(vm, TYPE, a, b, c, d))
+#define Sr5(vm, TYPE, a, b, c, d, e) (TYPE*)ObjGroup(vm)->recobj(Snew5(vm, TYPE, a, b, c, d, e))
 
 #define STUB_REG1(X) RegCProc(#X, scm_stub_##X)
 
