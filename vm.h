@@ -122,6 +122,8 @@ struct ValueT;
 class VM;
 class GlobalVM;
 class HashTableObj;
+struct AnnotationObj;
+struct AnnoScope;
 
 void Print0(FILE* file, const char* fmt, ...);
 void Print(const char* fmt, ...);
@@ -1454,6 +1456,12 @@ public:
   CallFrame* getframe();
   void putframe(CallFrame*);
   void flushcaches();
+
+  /* Compile-scoped annotations.  They are GC objects (visited through the
+     gray list) but are tracked by the active AnnoScope instead of gclst, so
+     the scope can reclaim all of them on exit without a full collection. */
+  AnnotationObj* newannotation(VM* vm);
+  void sweepannotations(VM* vm);
 public:
   void* alloc(size_t size);
   void* realloc(void* ptr, size_t osize, size_t nsize);
@@ -1551,6 +1559,10 @@ protected:
      only between full cycles, and flushcaches() drops it at the start of one. */
   CallFrame* frmpool;
   int frmpooln;
+
+  /* Innermost active compile scope; nested compiles link through prev. */
+  AnnoScope* annoscope;
+  friend struct AnnoScope;
 };
 
 struct LocalVar {
@@ -1905,13 +1917,30 @@ struct OutputPortFileObj : public OutputPortObj {
 };
 
 struct AnnotationObj : public RefObject {
-  AnnotationObj() : line(-1) {}
+  AnnotationObj() : line(-1), scopeNext(NULL) {}
 
   Visit1(vt)
   GetSize(AnnotationObj)
 
   ValueT vt;
   int line;
+  AnnotationObj* scopeNext;  /* live-object list owned by the active AnnoScope */
+};
+
+/* One invocation of the reader/compiler owns its annotations.  They are not
+   registered in RefObjGroup, so an ordinary sweep cannot see them; a full
+   collection sweeps every active scope explicitly, and the destructor frees
+   whatever is left when compilation ends (normally or by exception). */
+struct AnnoScope {
+  explicit AnnoScope(VM* v);
+  ~AnnoScope();
+
+  AnnotationObj* alloc(VM* v);
+  void sweep(VM* v);
+
+  VM* vm;
+  AnnoScope* prev;
+  AnnotationObj* liveHead;
 };
 
 struct ClosureObj : public RefObject {

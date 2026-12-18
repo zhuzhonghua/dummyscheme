@@ -518,6 +518,7 @@ ValueT VM::compile(const char* str, const char* sourcename, ValueT* env)
   VM* vm = this;
   ReserveStack _reservestk_(vm);
   Assert(vm, env == NULL || ishashtable(env), "compile: env is not a hash-table");
+  AnnoScope _annoscope_(vm);
   const char* label = sourcename ? sourcename : str;
   Sgcvar1(vm, source);
   setstr(source, strintern(label, (int)strlen(label)));
@@ -552,6 +553,7 @@ ValueT VM::compile(ValueT* expr, ValueT* env)
   VM* vm = this;
   ReserveStack _reservestk_(vm);
   Assert(vm, env == NULL || ishashtable(env), "compile: env is not a hash-table");
+  AnnoScope _annoscope_(vm);
   Sgcvar1(vm, source);
   setstr(source, strintern("<eval>", 6));
 
@@ -751,8 +753,9 @@ void CacheGroup::fullsweep()
 
 void SGC::toDel(RefPtr ref)
 {
-  /* Only collect; the release happens in clearDel(), after all dead objects
-     are known and still intact. */
+  /* Undo cross-object effects while the whole sweep batch is still intact;
+     clearDel() only frees the collected chains afterwards. */
+  ref->detach(g->mainstk());
   ref->link(toDelLst);
   toDelLst = ref;
 }
@@ -864,6 +867,7 @@ void SGC::fullgc()
   g->getobjgroup()->fullsweep();
   g->getintern()->fullsweep();
   clearDel();
+  g->sweepannotations(vm);
   ftouchptr = &SGC::addgraylst;
   state = GCSNone;
   setthreshold();
@@ -872,10 +876,6 @@ void SGC::fullgc()
 void SGC::clearDel()
 {
   VM* vm = g->mainstk();
-  /* detach() all of them first: nothing is freed yet, so a detach may read
-     its neighbours; then finz() each one. */
-  for (RefPtr item = toDelLst; item != NULL; item = item->gcnxt)
-    item->detach(vm);
   while (toDelLst != NULL)
   {
     RefPtr item = toDelLst;
@@ -1082,9 +1082,74 @@ void SCM::tokwform(VM* vm, ValueT* kw, ValueT* v, int line, bool anno)
     SCM::toAnnotation(vm, v, line);
 }
 
+AnnoScope::AnnoScope(VM* v): vm(v), prev(G(v)->annoscope), liveHead(NULL)
+{
+  G(vm)->annoscope = this;
+}
+
+AnnoScope::~AnnoScope()
+{
+  for (AnnotationObj* a = liveHead; a != NULL; a = a->scopeNext)
+    a->detach(vm);
+  while (liveHead != NULL)
+  {
+    AnnotationObj* a = liveHead;
+    liveHead = a->scopeNext;
+    a->finz(vm);
+  }
+  G(vm)->annoscope = prev;
+}
+
+AnnotationObj* AnnoScope::alloc(VM* v)
+{
+  AnnotationObj* a = Snew0(v, AnnotationObj);
+  a->scopeNext = liveHead;
+  liveHead = a;
+  a->gcmark(G(v)->getobjgroup()->curbit());
+  return a;
+}
+
+void AnnoScope::sweep(VM* v)
+{
+  byte bit = G(v)->getobjgroup()->curbit();
+  AnnotationObj* dead = NULL;
+  AnnotationObj** pp = &liveHead;
+  while (*pp != NULL)
+  {
+    AnnotationObj* a = *pp;
+    if (a->isgcmark(bit))
+      pp = &a->scopeNext;
+    else
+    {
+      *pp = a->scopeNext;
+      a->detach(v);
+      a->scopeNext = dead;
+      dead = a;
+    }
+  }
+  while (dead != NULL)
+  {
+    AnnotationObj* a = dead;
+    dead = a->scopeNext;
+    a->finz(v);
+  }
+}
+
+AnnotationObj* GlobalVM::newannotation(VM* vm)
+{
+  Assert(vm, annoscope != NULL, "internal error: annotation outside compile scope");
+  return annoscope->alloc(vm);
+}
+
+void GlobalVM::sweepannotations(VM* vm)
+{
+  for (AnnoScope* s = annoscope; s != NULL; s = s->prev)
+    s->sweep(vm);
+}
+
 void SCM::toAnnotation(VM* vm, ValueT* v, int line)
 {
-  AnnotationObj* rec = Sr0(vm, AnnotationObj);
+  AnnotationObj* rec = G(vm)->newannotation(vm);
   rec->vt = v;
   rec->line = line;
   setannotate(v, rec);
@@ -3643,6 +3708,7 @@ GlobalVM::GlobalVM(ScmAlloc a, void* ud):
 {
   frmpool = NULL;
   frmpooln = 0;
+  annoscope = NULL;
   ac0 = Sundefined;  /* ac0 is a GC root (traced in fullmark); init before any alloc */
   setnull(&memerrmsg);  /* same reason: traced before init() interns the text */
   iport = NULL;      /* same reason: fullgc traces both before init() fills them */
@@ -3874,6 +3940,7 @@ bool GlobalVM::dolex(Lexer* lex, StrPtr source)
 {
   VM* vm = mainstk();
   ReserveStack _reservestk_(vm);
+  AnnoScope _annoscope_(vm);
   Sgcvar2(vm, expr, lambdavt);
   LambdaPtr lambda = NULL;
   setlambda(lambdavt, lambda = Sr0(vm, LambdaObj));
