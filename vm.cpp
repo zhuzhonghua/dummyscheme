@@ -2888,6 +2888,22 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   NativeProcObj* nproc = nativeprocref(*procp);
   switch(nproc->complexid) {
   case NATIVE_COMPLEX_APPLY: {
+    if (!state->fromapply && *len >= 2 && isnativeproc(*procp + 1))
+    {
+      NativeProcObj* target = nativeprocref(*procp + 1);
+      int fixedn = target->argnum - 1;
+      if (target->argcursor && !target->iscomplex() && *len - 2 >= fixedn)
+      {
+        ValueT* base = *procp;
+        for (int i = 0; i < *len; i++)
+          base[i] = base[i+1];
+        state->argv.flat = base + 1 + fixedn;
+        state->argv.flatn = *len - 2 - fixedn;
+        state->argv.tail = base + *len - 1;
+        state->argvready = true;
+        return CALL_COMPLEX_RECALL;
+      }
+    }
     if (state->fromapply)
       flatshrinkapplyarity(vm, *procp, *procp+(*len));
     else
