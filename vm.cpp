@@ -2085,7 +2085,12 @@ enum CallAct {
 
 struct CallAppState {
   CallAppState():dywind(NULL), istail(false), curiport(NULL), curoport(NULL),
-                 force(false), callcc(false), unwind(NULL), fromapply(false) {}
+                 force(false), callcc(false), unwind(NULL), fromapply(false),
+                 argvready(false) {
+    argv.flat = NULL;
+    argv.flatn = 0;
+    argv.tail = NULL;
+  }
   bool callcc;
   UnWindFrame unwind;
   bool fromapply;
@@ -2094,6 +2099,8 @@ struct CallAppState {
   bool istail;
   InputPortObj* curiport;
   OutputPortObj* curoport;
+  bool argvready;
+  ValueTArgs argv;
 };
 
 static void shrinkarity(VM* vm, ValueT* base, int len, int argnum)
@@ -2956,7 +2963,13 @@ static CallNativeAct callnativeproc(VM* vm, CallFrame* frm, ValueT* proc, int le
   NativeProcObj* nproc = nativeprocref(proc);
   ValueTArgs cursor;
   bool usecursor = nproc->argcursor;
-  if (!usecursor)
+  if (state->argvready)
+  {
+    cursor = state->argv;
+    state->argvready = false;
+    *proc = scmcallcproc(vm, nproc, proc+1, &cursor);
+  }
+  else if (!usecursor)
   {
     if (!state->fromapply)
     {
