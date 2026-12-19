@@ -2889,6 +2889,16 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   NativeProcObj* nproc = nativeprocref(*procp);
   switch(nproc->complexid) {
   case NATIVE_COMPLEX_APPLY: {
+    if (!state->fromapply)
+    {
+      /* Validate the trailing argument list once for every apply path.
+         The cursor-native fast path below relies on this and never checks
+         the tail itself.  Nested apply keeps its own check in
+         flatshrinkapplyarity, so it is excluded here. */
+      Assert(vm, *len >= 2, "apply: arity mismatch, provide %d need at least 2", *len);
+      ValueT* lastarg = *procp + *len;
+      AssertVT(vm, SCM::listp(lastarg), lastarg, "apply: contract violation list?");
+    }
     if (!state->fromapply && *len >= 2 && isnativeproc(*procp + 1))
     {
       NativeProcObj* target = nativeprocref(*procp + 1);
