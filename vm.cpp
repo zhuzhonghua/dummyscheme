@@ -2954,13 +2954,40 @@ enum CallNativeAct {
 static CallNativeAct callnativeproc(VM* vm, CallFrame* frm, ValueT* proc, int len, CallAppState* state)
 {
   NativeProcObj* nproc = nativeprocref(proc);
-  if (!state->fromapply)
+  ValueTArgs cursor;
+  bool usecursor = nproc->argcursor;
+  if (!usecursor)
   {
-    for (int i = 1; i <= len; i++)
-      proc[i] = *singlevalue(vm, proc + i, Ssstr(nproc->var));
+    if (!state->fromapply)
+    {
+      for (int i = 1; i <= len; i++)
+        proc[i] = *singlevalue(vm, proc + i, Ssstr(nproc->var));
+    }
+    ensurearity(vm, proc, len, nproc->argnum, nproc->argrest, Ssstr(nproc->var), state->fromapply);
+    *proc = scmcallcproc(vm, nproc, proc+1, NULL);
   }
-  ensurearity(vm, proc, len, nproc->argnum, nproc->argrest, Ssstr(nproc->var), state->fromapply);
-  *proc = scmcallcproc(vm, nproc, proc+1, NULL);
+  else
+  {
+    if (!state->fromapply)
+    {
+      for (int i = 1; i <= len; i++)
+        proc[i] = *singlevalue(vm, proc + i, Ssstr(nproc->var));
+      Assert(vm, len >= nproc->argnum - 1,
+             "%s: arity mismatch, provide %d need at least %d",
+             Ssstr(nproc->var), len, nproc->argnum - 1);
+      cursor.flat = proc + nproc->argnum;
+      cursor.flatn = len - (nproc->argnum - 1);
+      cursor.tail = NULL;
+    }
+    else
+    {
+      expandarity(vm, proc, nproc->argnum, nproc->argrest, Ssstr(nproc->var));
+      cursor.flat = NULL;
+      cursor.flatn = 0;
+      cursor.tail = proc + nproc->argnum;
+    }
+    *proc = scmcallcproc(vm, nproc, proc+1, &cursor);
+  }
   if (state->unwind)
   {
     ValueT* oldbase = frm->base;
