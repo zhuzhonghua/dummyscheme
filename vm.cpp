@@ -344,7 +344,8 @@ IntArray::~IntArray()
 
 ArrayObj::ArrayObj(VM* vm, int c)
 {
-  vec_init(ValueT, vm, &array, c, vec_fill2(ValueT()));
+  if (c > 0)
+    vec_init(ValueT, vm, &array, c, vec_fill2(ValueT()));
   array.n = c;
 }
 
@@ -3836,6 +3837,13 @@ void* GlobalVM::growvec(void *ptr, int *psize, int ne, int esize, int limit, con
 void* GlobalVM::realloc(void* ptr, size_t osize, size_t nsize)
 {
   long debt = getgc()->debt();
+  if (nsize == 0)
+  {
+    frealloc(allocud, ptr, osize, 0);
+    getgc()->debt(debt - (long)osize);
+    DebugMem(Print("realloc mem(%u) -> %p old(%u) -> %p \n", nsize, (void*)NULL, osize, ptr));
+    return NULL;
+  }
   void* block = frealloc(allocud, ptr, osize, nsize);
   if (block == NULL)
   {
