@@ -1142,10 +1142,11 @@ static ValueT scm_stub_lesseq(VM* vm, ValueT* p1, ValueT* args)
   return Strueref;
 }
 
-static ValueT scm_stub_add(VM* vm, ValueT* args)
+static ValueT scm_stub_add(VM* vm, ValueTArgs* args)
 {
   static const char* METHOD_NAME = "+";
-  if (isnull(args))
+  ValueT* n = scm_args_next(vm, args);
+  if (n == NULL)
   {
     ValueT out;
     setnumi(&out, 0);
@@ -1154,14 +1155,11 @@ static ValueT scm_stub_add(VM* vm, ValueT* args)
 
   else
   {
-    ValueT* n = Scar(args);
     AssertArg(vm, isnumber(n), METHOD_NAME, n, " not a number");
-    args = Scdr(args);
     Sgcvar2(vm, out, out2);
     *out = n;
-    PAIR_FOR(p, args)
+    while ((n = scm_args_next(vm, args)) != NULL)
     {
-      ValueT* n = Scar(p);
       AssertArg(vm, isnumber(n), METHOD_NAME, n, " not a number");
       numadd(vm, out2, out, n);
       *out = out2;
@@ -2874,7 +2872,7 @@ void SCMMath::init(VM* vm)
     RegCProc("random-integer", scm_stub_random_integer),
     RegCProc("random-real", scm_stub_random_real),
     RegCProc("random-seed", scm_stub_random_seed),
-    RegCProc("+", scm_stub_add, true),
+    RegCProc("+", scm_stub_add),
     RegCProc("-", scm_stub_subtract, true),
     RegCProc("*", scm_stub_multiply, true),
     RegCProc("/", scm_stub_divide, true),
