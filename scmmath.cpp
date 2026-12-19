@@ -1223,15 +1223,15 @@ static ValueT scm_stub_multiply(VM* vm, ValueTArgs* args)
   }
 }
 
-static ValueT scm_stub_divide(VM* vm, ValueT* p1, ValueT* args)
+static ValueT scm_stub_divide(VM* vm, ValueT* p1, ValueTArgs* args)
 {
   static const char* METHOD_NAME = "/";
   AssertArg(vm, isnumber(p1), METHOD_NAME , p1, " not a number");
   Sgcvar2(vm, out, out2);
   *out = p1;
-  PAIR_FOR(p, args)
+  ValueT* n;
+  while ((n = scm_args_next(vm, args)) != NULL)
   {
-    ValueT* n = Scar(p);
     AssertArg(vm, isnumber(n), METHOD_NAME , n, " not a number");
     AssertArg(vm, !SCMMath::isnumzero(vm, n), METHOD_NAME , n, " can not be zero");
     numdivide(vm, out2, out, n);
@@ -2873,7 +2873,7 @@ void SCMMath::init(VM* vm)
     RegCProc("+", scm_stub_add),
     RegCProc("-", scm_stub_subtract),
     RegCProc("*", scm_stub_multiply),
-    RegCProc("/", scm_stub_divide, true),
+    RegCProc("/", scm_stub_divide),
     RegCProc("=", scm_stub_equal, true),
     RegCProc(">", scm_stub_bigger, true),
     RegCProc(">=", scm_stub_biggereq, true),
