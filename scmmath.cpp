@@ -1123,15 +1123,15 @@ static ValueT scm_stub_biggereq(VM* vm, ValueT* p1, ValueT* args)
   return Strueref;
 }
 
-static ValueT scm_stub_lesseq(VM* vm, ValueT* p1, ValueT* args)
+static ValueT scm_stub_lesseq(VM* vm, ValueT* p1, ValueTArgs* args)
 {
   static const char* METHOD_NAME = "<=";
   AssertArg(vm, isnumber(p1), METHOD_NAME, p1, " not a number");
   ValueT* n = p1;
   Sgcvar2(vm, np, n1p);
-  PAIR_FOR(p, args)
+  ValueT* n1;
+  while ((n1 = scm_args_next(vm, args)) != NULL)
   {
-    ValueT* n1 = Scar(p);
     AssertArg(vm, isnumber(n1), METHOD_NAME, n1, " not a number");
     numsynctype(vm, np, n1p, n, n1);
     n = np, n1 = n1p;
@@ -2878,7 +2878,7 @@ void SCMMath::init(VM* vm)
     RegCProc(">", scm_stub_bigger),
     RegCProc(">=", scm_stub_biggereq, true),
     RegCProc("<", scm_stub_less),
-    RegCProc("<=", scm_stub_lesseq, true),
+    RegCProc("<=", scm_stub_lesseq),
 
     RegCProc("quotient", scm_stub_quotient),
     RegCProc("remainder", scm_stub_remainder),
