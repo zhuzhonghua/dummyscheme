@@ -2334,22 +2334,11 @@ static void checkcallcc(VM* vm, CallFrame** frm, ValueT** procp, int* olen, Call
   static const char* METHOD = "call-with-current-continuation";
   int len = *olen;
   ValueT* base = *procp;
-  ValueT* cc = stkvt(1);
-  if (callstate->fromapply)
-  {
-    AssertVT(vm, ispair(cc), cc, "%s: internal error in apply", METHOD);
-    AssertVT(vm, isnull(Scdr(cc)), cc, "%s: internal only needs one parameter", METHOD);
-    *cc = Scar(cc);
-    callstate->fromapply = false;
-  }
-  else
-  {
-    ValueTArgs args;
-    callargs(vm, base, len, callstate, &args);
-    int argn = args_count(vm, &args);
-    Assert(vm, argn == 1, "%s: needs only 1 argument", METHOD);
-    cc = scm_args_next(vm, &args);
-  }
+  ValueTArgs args;
+  callargs(vm, base, len, callstate, &args);
+  int argn = args_count(vm, &args);
+  Assert(vm, argn == 1, "%s: needs only 1 argument", METHOD);
+  ValueT* cc = scm_args_next(vm, &args);
   bool argrest = false;
   if (isclosure(cc))
   {
@@ -2419,31 +2408,14 @@ static void callwithfile(VM* vm, ValueT* base, int len, CallFileInfo* info, cons
 {
   CallAppState* callstate = info->state;
 
-  ValueT* cw = stkvt(1);
-  ValueT* proc = NULL, *file = NULL;
-  if (callstate->fromapply)
-  {
-    AssertVT(vm, ispair(cw), cw, "%s: internal error in apply", METHOD);
-    file = Scar(cw);
-    cw = Scdr(cw);
-    AssertVT(vm, ispair(cw), cw, "%s: needs 2 arguments", METHOD);
-    proc = Scar(cw);
-    AssertVT(vm, isnull(Scdr(cw)), cw, "%s: two much arguments other than 2", METHOD);
-    info->file = *file;
-    info->proc = *proc;
-    callstate->fromapply = false;
-  }
-  else
-  {
-    ValueTArgs args;
-    callargs(vm, base, len, callstate, &args);
-    int argn = args_count(vm, &args);
-    Assert(vm, argn == 2, "%s: needs 2 arguments, not %d", METHOD, argn);
-    file = scm_args_next(vm, &args);
-    proc = scm_args_next(vm, &args);
-    info->file = *file;
-    info->proc = *proc;
-  }
+  ValueTArgs args;
+  callargs(vm, base, len, callstate, &args);
+  int argn = args_count(vm, &args);
+  Assert(vm, argn == 2, "%s: needs 2 arguments, not %d", METHOD, argn);
+  ValueT* file = scm_args_next(vm, &args);
+  ValueT* proc = scm_args_next(vm, &args);
+  info->file = *file;
+  info->proc = *proc;
   file = &info->file;
   proc = &info->proc;
   AssertVT(vm, isstr(file), file, "%s: not a string", METHOD);
@@ -2551,24 +2523,11 @@ static bool callforce(VM* vm, CallFrame* frm, ValueT* base, int* olen, CallAppSt
   int len = *olen;
   const static char* METHOD = "force";
 
-  ValueT* cw = stkvt(1);
-  ValueT* proc = NULL;
-  if (state->fromapply)
-  {
-    AssertVT(vm, ispair(cw), cw, "%s: internal error in apply", METHOD);
-    proc = Scar(cw);
-    AssertVT(vm, isnull(Scdr(cw)), cw, "%s: two much arguments", METHOD);
-    *stkvt(1) = *proc;
-    state->fromapply = false;
-  }
-  else
-  {
-    ValueTArgs args;
-    callargs(vm, base, len, state, &args);
-    int argn = args_count(vm, &args);
-    Assert(vm, argn == 1, "%s: needs 1 arguments, not %d", METHOD, argn);
-    proc = scm_args_next(vm, &args);
-  }
+  ValueTArgs args;
+  callargs(vm, base, len, state, &args);
+  int argn = args_count(vm, &args);
+  Assert(vm, argn == 1, "%s: needs 1 arguments, not %d", METHOD, argn);
+  ValueT* proc = scm_args_next(vm, &args);
   *olen = 0;
   if (ispromise(proc))
   {
@@ -2617,32 +2576,13 @@ static void calldynamicwind(VM* vm, CallFrame* frm, ValueT* base, int* olen, Cal
   int len = *olen;
   const static char* METHOD = "dynamic-wind";
 
-  ValueT* cw = stkvt(1);
-  ValueT* before = NULL, *body = NULL, *after = NULL;
-  if (state->fromapply)
-  {
-    AssertVT(vm, ispair(cw), cw, "%s: internal error in apply", METHOD);
-    before = Scar(cw);
-    cw = Scdr(cw);
-    AssertVT(vm, ispair(cw), cw, "%s: need 3 arguments", METHOD);
-    body = Scar(cw);
-    cw = Scdr(cw);
-    AssertVT(vm, ispair(cw), cw, "%s: need 3 arguments", METHOD);
-    after = Scar(cw);
-    cw = Scdr(cw);
-    AssertVT(vm, isnull(cw), cw, "%s: two much arguments", METHOD);
-    state->fromapply = false;
-  }
-  else
-  {
-    ValueTArgs args;
-    callargs(vm, base, len, state, &args);
-    int argn = args_count(vm, &args);
-    Assert(vm, argn == 3, "%s: needs 3 arguments, not %d", METHOD, argn);
-    before = scm_args_next(vm, &args);
-    body = scm_args_next(vm, &args);
-    after = scm_args_next(vm, &args);
-  }
+  ValueTArgs args;
+  callargs(vm, base, len, state, &args);
+  int argn = args_count(vm, &args);
+  Assert(vm, argn == 3, "%s: needs 3 arguments, not %d", METHOD, argn);
+  ValueT* before = scm_args_next(vm, &args);
+  ValueT* body = scm_args_next(vm, &args);
+  ValueT* after = scm_args_next(vm, &args);
   checkdywindlambda(vm, before, METHOD);
   checkdywindlambda(vm, body, METHOD);
   checkdywindlambda(vm, after, METHOD);
