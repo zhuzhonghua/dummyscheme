@@ -2936,7 +2936,10 @@ static CallComplexAct applyview(VM* vm, ValueT** procp, int* len, CallAppState* 
   }
   else
     applyshape(*procp, *len, 0, state);
-  *len = 0;
+  /* The shaped slots now describe the target's arguments.  Keep len in sync
+     so a recalled apply can re-enter applyfastview instead of assuming the
+     old call-site layout. */
+  *len = n - 1;
   return CALL_COMPLEX_RECALL;
 }
 
