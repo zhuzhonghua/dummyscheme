@@ -2161,6 +2161,38 @@ static void bindclosureargs(VM* vm, ValueT* base, LambdaPtr lambda, ValueTArgs* 
   }
 }
 
+/* Bind a non-cursor native's fixed/rest slots from an apply-sourced view,
+   keeping the former expandarity wording. */
+static void bindnativeargs(VM* vm, ValueT* proc, NativeProcObj* nproc, ValueTArgs* args)
+{
+  const char* fname = Ssstr(nproc->var);
+  int argnum = nproc->argnum;
+  if (nproc->argrest)
+  {
+    int fixed = argnum - 1;
+    for (int i = 0; i < fixed; i++)
+    {
+      ValueT* v = scm_args_next(vm, args);
+      if (v == NULL)
+        Error(vm, "%s: arity mismatch, provide %d, need at least %d", fname, i + 1, fixed);
+      proc[1 + i] = *v;
+    }
+    proc[argnum] = args_packrest(vm, args);
+  }
+  else
+  {
+    for (int i = 0; i < argnum; i++)
+    {
+      ValueT* v = scm_args_next(vm, args);
+      if (v == NULL)
+        Error(vm, "%s: arity mismatch, provide %d, need %d", fname, i + 1, argnum);
+      proc[1 + i] = *v;
+    }
+    ValueT* extra = scm_args_next(vm, args);
+    Assert(vm, extra == NULL, "%s: arity mismatch, provide more then need %d", fname, argnum);
+  }
+}
+
 static void shrinkarity(VM* vm, ValueT* base, int len, int argnum)
 {
   if (len >= argnum)
@@ -2980,6 +3012,16 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
         state->argvready = true;
         return CALL_COMPLEX_RECALL;
       }
+      if (!target->argcursor && !target->iscomplex())
+      {
+        /* Bind the native directly from the flat prefix + tail list view;
+           no arglist is materialized by shrink/expandarity. */
+        ValueT* base = *procp;
+        *base = base[1];
+        args_init(&state->argv, base + 2, *len - 2, base + *len);
+        state->argvready = true;
+        return CALL_COMPLEX_RECALL;
+      }
     }
     if (!state->fromapply && *len >= 2 && isclosure(*procp + 1))
     {
@@ -3068,9 +3110,15 @@ static CallNativeAct callnativeproc(VM* vm, CallFrame* frm, ValueT* proc, int le
   bool usecursor = nproc->argcursor;
   if (state->argvready)
   {
-    cursor = state->argv;
+    ValueTArgs view = state->argv;
     state->argvready = false;
-    *proc = scmcallcproc(vm, nproc, proc+1, &cursor);
+    if (usecursor)
+      *proc = scmcallcproc(vm, nproc, proc+1, &view);
+    else
+    {
+      bindnativeargs(vm, proc, nproc, &view);
+      *proc = scmcallcproc(vm, nproc, proc+1, NULL);
+    }
   }
   else if (!usecursor)
   {
