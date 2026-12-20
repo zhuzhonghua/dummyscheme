@@ -2156,6 +2156,19 @@ static ValueT args_packrest(VM* vm, ValueTArgs* args)
   return *rest;
 }
 
+/* View form of packvals: 0 values -> null, 1 -> bare value, >=2 -> ValuesObj. */
+static ValueT args_packvalues(VM* vm, ValueTArgs* args)
+{
+  int n = args_count(vm, args);
+  if (n == 0)
+    return Snullref;
+  if (n == 1)
+    return *scm_args_next(vm, args);
+  Sgcvar1(vm, lst);
+  *lst = args_packrest(vm, args);
+  return SCM::packvalues(vm, lst);
+}
+
 /* Bind fixed/rest slots from an apply-sourced argument view, keeping the
    former expandarity wording.  fname is the procedure name for diagnostics;
    closures pass an empty string (their former text had no name prefix). */
@@ -2936,12 +2949,11 @@ static CallComplexAct coresume(VM* vm, CallFrame** frm, ValueT* base, VM* costk,
   return istail ? CALL_COMPLEX_RESUME_TAIL : CALL_COMPLEX_RESUME_CC;
 }
 
-static CallComplexAct coyield(VM* vm, CallFrame** frm, ValueT* base, int nargs, bool istail)
+static CallComplexAct coyield(VM* vm, CallFrame** frm, ValueT* base, ValueTArgs* args, bool istail)
 {
   VM* costk = vm;
   Assert(vm, costk->state == CO_OK, "coroutine-yield: internal error, coroutine not running");
-  /* pack the yield args straight off the call-site slots (base+1..) */
-  ValueT packed = packvals(vm, base + 1, nargs);
+  ValueT packed = args_packvalues(vm, args);
   VM* callerstk = costk->callerstk;
   G(vm)->ac0 = *costk->resslot = packed;
   costk->retreg = base;
@@ -2991,16 +3003,18 @@ static CallComplexAct cocallyield(VM* vm, CallFrame** frm, ValueT** procp, int* 
 {
   const static char* METHOD = "coroutine-yield";
   Assert(vm, vm != G(vm)->mainstk(), "%s: yield outside a coroutine", METHOD);
-  int nargs = *len;
+  ValueTArgs args;
   if (state->fromapply)
   {
     ValueT* lst = *procp + 1;
     AssertVT(vm, SCM::listp(lst), lst, "%s: internal error in apply", METHOD);
     *(*procp + 1) = SCM::packvalues(vm, lst);
-      nargs = 1;
+    args_init(&args, *procp + 1, 1, NULL);
     state->fromapply = false;
   }
-  return coyield(vm, frm, *procp, nargs, state->istail);
+  else
+    callargs(vm, *procp, *len, state, &args);
+  return coyield(vm, frm, *procp, &args, state->istail);
 }
 
 static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, int* len, CallAppState* state)
@@ -3048,7 +3062,8 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
           target->complexid == NATIVE_COMPLEX_WITH_OUT_FILE ||
           target->complexid == NATIVE_COMPLEX_DYNAMIC_WIND ||
           target->complexid == NATIVE_COMPLEX_CALLCC ||
-          target->complexid == NATIVE_COMPLEX_VALUES)
+          target->complexid == NATIVE_COMPLEX_VALUES ||
+          target->complexid == NATIVE_COMPLEX_COROUTINE_YIELD)
       {
         /* These complex handlers consume a flat+tail view via callargs;
            feed it directly so no arglist is materialized. */
