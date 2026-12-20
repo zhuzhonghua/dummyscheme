@@ -2086,7 +2086,7 @@ enum CallAct {
 
 struct CallAppState {
   CallAppState():dywind(NULL), istail(false), curiport(NULL), curoport(NULL),
-                 force(false), callcc(false), unwind(NULL), fromapply(false),
+                 force(false), callcc(false), unwind(NULL),
                  argvready(false) {
     argv.flat = NULL;
     argv.flatn = 0;
@@ -2094,7 +2094,6 @@ struct CallAppState {
   }
   bool callcc;
   UnWindFrame unwind;
-  bool fromapply;
   bool force;
   DynamicWindObj* dywind;
   bool istail;
@@ -2169,8 +2168,8 @@ static ValueT args_packvalues(VM* vm, ValueTArgs* args)
   return SCM::packvalues(vm, lst);
 }
 
-/* Bind fixed/rest slots from an apply-sourced argument view, keeping the
-   former expandarity wording.  fname is the procedure name for diagnostics;
+/* Bind fixed/rest slots from an apply-sourced argument view, with the
+   former arity-error wording.  fname is the procedure name for diagnostics;
    closures pass an empty string (their former text had no name prefix). */
 static void bindargs(VM* vm, ValueT* base, int argnum, bool argrest,
                      const char* fname, ValueTArgs* args)
@@ -2213,48 +2212,15 @@ static void shrinkarity(VM* vm, ValueT* base, int len, int argnum)
     setnull(stkvt(argnum));
 }
 
-static void expandarity(VM* vm, ValueT* base, int argnum, bool argrest, const char* fname)
+static void ensurearity(VM* vm, ValueT* base, int len, int argnum, bool argrest, const char* fname)
 {
-  int len = 1;
-  Sgcvar1(vm, arity);
-  *arity = stkvt(len);
   if (argrest)
   {
-    for (int i = len; i < argnum; i++, arity = Scdr(arity))
-    {
-      Assert(vm, ispair(arity), "%s: arity mismatch, provide %d, need at least %d",
-             fname, i, argnum-1);
-      *stkvt(i) = Scar(arity);
-    }
-    *stkvt(argnum) = arity;
+    Assert(vm, len >= argnum - 1, "%s: arity mismatch, provide %d need at least %d", fname, len, argnum - 1);
+    shrinkarity(vm, base, len, argnum);
   }
   else
-  {
-    for (int i = len; i <= argnum; i++, arity = Scdr(arity))
-    {
-      Assert(vm, ispair(arity), "%s: arity mismatch, provide %d, need %d",
-             fname, i, argnum);
-      *stkvt(i) = Scar(arity);
-    }
-    Assert(vm, isnull(arity), "%s: arity mismatch, provide more then need %d",
-           fname, argnum);
-  }
-}
-
-static void ensurearity(VM* vm, ValueT* base, int len, int argnum, bool argrest, const char* fname, bool fromapply)
-{
-  if (fromapply)
-    expandarity(vm, base, argnum, argrest, fname);
-  else
-  {
-    if (argrest)
-    {
-      Assert(vm, len >= argnum - 1, "%s: arity mismatch, provide %d need at least %d", fname, len, argnum - 1);
-      shrinkarity(vm, base, len, argnum);
-    }
-    else
-      Assert(vm, len == argnum, "%s: arity mismatch, provide %d need %d", fname, len, argnum);
-  }
+    Assert(vm, len == argnum, "%s: arity mismatch, provide %d need %d", fname, len, argnum);
 }
 
 static ValueT* singlevalue(VM* vm, ValueT* value, const char* who)
@@ -2660,32 +2626,15 @@ static CallFrame* recallforce(VM* vm, CallFrame* frm, ValueT* base)
 
 static void callvalues(VM* vm, ValueT* base, int len, CallAppState* state)
 {
-
-  ValueT* applyargs = NULL;
-  if (state->fromapply)
-  {
-    applyargs = base + 1;
-    AssertVT(vm, SCM::listp(applyargs), applyargs, "values: contract violation list?");
-    len = SCM::length(vm, applyargs);
-    state->fromapply = false;
-  }
   ValuesObj* obj = Sr0(vm, ValuesObj);
   setvaluesobj(base, obj);
-  if (applyargs != NULL)
-  {
-    obj->data = *applyargs;
-    *(base + 1) = Svoidref;
-  }
-  else
-  {
-    ValueTArgs args;
-    callargs(vm, base, len, state, &args);
-    Sgcvar1(vm, vals);
-    *vals = args_packrest(vm, &args);
-    obj->data = *vals;
-    for (int i = 0; i < len; i++)
-      *(base + 1 + i) = Svoidref;
-  }
+  ValueTArgs args;
+  callargs(vm, base, len, state, &args);
+  Sgcvar1(vm, vals);
+  *vals = args_packrest(vm, &args);
+  obj->data = *vals;
+  for (int i = 0; i < len; i++)
+    *(base + 1 + i) = Svoidref;
 }
 
 static void boxcapturedlocals(VM* vm, CallFrame* frm, LambdaPtr lambda)
@@ -2716,12 +2665,9 @@ static CallFrame* ctorclosurefrm(VM* vm, bool istail, CallFrame* frm, ValueT* ba
   }
   else
   {
-    if (!callstate->fromapply)
-    {
-      for (int i = 1; i <= len; i++)
-        base[i] = *singlevalue(vm, base + i, "procedure");
-    }
-    ensurearity(vm, base, len, newcall->lambda->argnum, newcall->lambda->argrest, "", callstate->fromapply);
+    for (int i = 1; i <= len; i++)
+      base[i] = *singlevalue(vm, base + i, "procedure");
+    ensurearity(vm, base, len, newcall->lambda->argnum, newcall->lambda->argrest, "");
   }
   if (!istail || callstate->callcc || callstate->unwind || callstate->force || callstate->dywind)
   {
@@ -2873,25 +2819,12 @@ static CallComplexAct cocallresume(VM* vm, CallFrame** frm, ValueT** procp, int*
   ValueT* coarg = base + 1;
   VM* costk = NULL;
   ValueTArgs args;
-  if (state->fromapply)
-  {
-    AssertVT(vm, ispair(coarg), coarg, "%s: internal error in apply", METHOD);
-    ValueT* rest = Scdr(coarg);
-    *coarg = Scar(coarg);
-    AssertVT(vm, isstack(coarg), coarg, "%s: not a coroutine", METHOD);
-    costk = stackref(coarg);
-    args_init(&args, NULL, 0, rest);   /* the arg list tail; handled in coresume */
-    state->fromapply = false;
-  }
-  else
-  {
-    callargs(vm, base, *len, state, &args);
-    int n = args_count(vm, &args);
-    Assert(vm, n >= 1, "%s: needs at least 1 argument, not %d", METHOD, n);
-    coarg = scm_args_next(vm, &args);
-    AssertVT(vm, isstack(coarg), coarg, "%s: not a coroutine", METHOD);
-    costk = stackref(coarg);
-  }
+  callargs(vm, base, *len, state, &args);
+  int n = args_count(vm, &args);
+  Assert(vm, n >= 1, "%s: needs at least 1 argument, not %d", METHOD, n);
+  coarg = scm_args_next(vm, &args);
+  AssertVT(vm, isstack(coarg), coarg, "%s: not a coroutine", METHOD);
+  costk = stackref(coarg);
   if (costk->state != CO_SUSPENDED)
   {
     G(vm)->ac0 = *base = Svoidref;
@@ -2905,16 +2838,7 @@ static CallComplexAct cocallyield(VM* vm, CallFrame** frm, ValueT** procp, int* 
   const static char* METHOD = "coroutine-yield";
   Assert(vm, vm != G(vm)->mainstk(), "%s: yield outside a coroutine", METHOD);
   ValueTArgs args;
-  if (state->fromapply)
-  {
-    ValueT* lst = *procp + 1;
-    AssertVT(vm, SCM::listp(lst), lst, "%s: internal error in apply", METHOD);
-    *(*procp + 1) = SCM::packvalues(vm, lst);
-    args_init(&args, *procp + 1, 1, NULL);
-    state->fromapply = false;
-  }
-  else
-    callargs(vm, *procp, *len, state, &args);
+  callargs(vm, *procp, *len, state, &args);
   return coyield(vm, frm, *procp, &args, state->istail);
 }
 
@@ -2951,7 +2875,7 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
       if (!target->argcursor && !target->iscomplex())
       {
         /* Bind the native directly from the flat prefix + tail list view;
-           no arglist is materialized by shrink/expandarity. */
+           no arglist is materialized. */
         ValueT* base = *procp;
         *base = base[1];
         args_init(&state->argv, base + 2, *len - 2, base + *len);
@@ -2979,7 +2903,7 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
     if (*len >= 2 && isclosure(*procp + 1))
     {
       /* Bind the closure directly from the flat prefix + tail list view;
-         no arglist is materialized by shrink/expandarity. */
+         no arglist is materialized. */
       ValueT* base = *procp;
       *base = base[1];
       args_init(&state->argv, base + 2, *len - 2, base + *len);
@@ -3069,11 +2993,6 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   }
   case NATIVE_COMPLEX_VALUES2LIST: {
     const static char* METHOD = "%values->list";
-    if (state->fromapply)
-    {
-      Error(vm, "%s: cannot be applied", METHOD);
-      return CALL_COMPLEX_NONE;
-    }
     Assert(vm, *len == 1, "%s: needs 1 argument, not %d", METHOD, *len);
     ValueT* arg = *procp + 1;
     ValueT out;
@@ -3121,34 +3040,21 @@ static CallNativeAct callnativeproc(VM* vm, CallFrame* frm, ValueT* proc, int le
   }
   else if (!usecursor)
   {
-    if (!state->fromapply)
-    {
-      for (int i = 1; i <= len; i++)
-        proc[i] = *singlevalue(vm, proc + i, Ssstr(nproc->var));
-    }
-    ensurearity(vm, proc, len, nproc->argnum, nproc->argrest, Ssstr(nproc->var), state->fromapply);
+    for (int i = 1; i <= len; i++)
+      proc[i] = *singlevalue(vm, proc + i, Ssstr(nproc->var));
+    ensurearity(vm, proc, len, nproc->argnum, nproc->argrest, Ssstr(nproc->var));
     *proc = scmcallcproc(vm, nproc, proc+1, NULL);
   }
   else
   {
-    if (!state->fromapply)
-    {
-      for (int i = 1; i <= len; i++)
-        proc[i] = *singlevalue(vm, proc + i, Ssstr(nproc->var));
-      Assert(vm, len >= nproc->argnum - 1,
-             "%s: arity mismatch, provide %d need at least %d",
-             Ssstr(nproc->var), len, nproc->argnum - 1);
-      cursor.flat = proc + nproc->argnum;
-      cursor.flatn = len - (nproc->argnum - 1);
-      cursor.tail = NULL;
-    }
-    else
-    {
-      expandarity(vm, proc, nproc->argnum, nproc->argrest, Ssstr(nproc->var));
-      cursor.flat = NULL;
-      cursor.flatn = 0;
-      cursor.tail = proc + nproc->argnum;
-    }
+    for (int i = 1; i <= len; i++)
+      proc[i] = *singlevalue(vm, proc + i, Ssstr(nproc->var));
+    Assert(vm, len >= nproc->argnum - 1,
+           "%s: arity mismatch, provide %d need at least %d",
+           Ssstr(nproc->var), len, nproc->argnum - 1);
+    cursor.flat = proc + nproc->argnum;
+    cursor.flatn = len - (nproc->argnum - 1);
+    cursor.tail = NULL;
     *proc = scmcallcproc(vm, nproc, proc+1, &cursor);
   }
   if (state->unwind)
