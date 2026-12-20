@@ -2842,13 +2842,26 @@ static CallComplexAct cocallyield(VM* vm, CallFrame** frm, ValueT** procp, int* 
   return coyield(vm, frm, *procp, &args, state->istail);
 }
 
-/* Validate the trailing list for a stack-slot apply.  The fast paths rely on
-   it and never re-check the tail; a view-sourced apply (nested apply) is
-   validated by applyview instead. */
-static void applychecktail(VM* vm, ValueT* base, int len)
+/* apply always requires its final argument to be a list.  The flat+tail view
+   only moves the arguments around (proc in slot 0, the rest in the view); the
+   final argument stays the one to splice, so this single check covers both
+   call-site slots and recalled views. */
+static void applychecktail(VM* vm, ValueT* base, int len, CallAppState* state)
 {
-  Assert(vm, len >= 2, "apply: arity mismatch, provide %d need at least 2", len);
-  ValueT* lastarg = base + len;
+  int n = state->argvready ? args_count(vm, &state->argv) : len;
+  Assert(vm, n >= 2, "apply: arity mismatch, provide %d need at least 2", n);
+  ValueT* lastarg;
+  if (!state->argvready)
+    lastarg = base + len;
+  else if (state->argv.tail != NULL && n > state->argv.flatn)
+  {
+    ValueT* p = state->argv.tail;
+    for (int i = n - state->argv.flatn - 1; i > 0; i--)
+      p = Scdr(p);
+    lastarg = Scar(p);
+  }
+  else
+    lastarg = state->argv.flat + state->argv.flatn - 1;
   AssertVT(vm, SCM::listp(lastarg), lastarg, "apply: contract violation list?");
 }
 
@@ -2899,7 +2912,6 @@ static CallComplexAct applyview(VM* vm, ValueT** procp, int* len, CallAppState* 
   ValueTArgs v;
   callargs(vm, *procp, *len, state, &v);
   int n = args_count(vm, &v);
-  Assert(vm, n >= 2, "apply: arity mismatch, provide %d need at least 2", n);
   ValueT target = *scm_args_next(vm, &v);   /* first arg = procedure */
   if (isnativeproc(&target) && nativeprocref(&target)->complexid == NATIVE_COMPLEX_VALUES2LIST)
   {
@@ -2918,7 +2930,6 @@ static CallComplexAct applyview(VM* vm, ValueT** procp, int* len, CallAppState* 
   else
   {
     ValueT* last = v.flat + v.flatn - 1;
-    AssertVT(vm, SCM::listp(last), last, "apply: contract violation list?");
     args_init(&w, v.flat, v.flatn - 1, last);
   }
   state->argv = w;
@@ -2932,8 +2943,7 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   NativeProcObj* nproc = nativeprocref(*procp);
   switch(nproc->complexid) {
   case NATIVE_COMPLEX_APPLY: {
-    if (!state->argvready)
-      applychecktail(vm, *procp, *len);
+    applychecktail(vm, *procp, *len, state);
     if (applyfastview(procp, len, state))
       return CALL_COMPLEX_RECALL;
     return applyview(vm, procp, len, state);
