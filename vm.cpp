@@ -2375,11 +2375,10 @@ static void checkcallcc(VM* vm, CallFrame** frm, ValueT** procp, int len, CallAp
 }
 
 struct CallFileInfo {
-  CallFileInfo(): state(NULL), proc(NULL), file(NULL),
-    argnum(0) {}
+  CallFileInfo(): state(NULL), argnum(0) {}
   CallAppState* state;
-  ValueT* proc;
-  ValueT* file;
+  ValueT proc;
+  ValueT file;
   int argnum;
 };
 
@@ -2420,19 +2419,28 @@ static void callwithfile(VM* vm, ValueT* base, int len, CallFileInfo* info, cons
   if (callstate->fromapply)
   {
     AssertVT(vm, ispair(cw), cw, "%s: internal error in apply", METHOD);
-    file = info->file = Scar(cw);
+    file = Scar(cw);
     cw = Scdr(cw);
     AssertVT(vm, ispair(cw), cw, "%s: needs 2 arguments", METHOD);
-    proc = info->proc = Scar(cw);
+    proc = Scar(cw);
     AssertVT(vm, isnull(Scdr(cw)), cw, "%s: two much arguments other than 2", METHOD);
+    info->file = *file;
+    info->proc = *proc;
     callstate->fromapply = false;
   }
   else
   {
-    Assert(vm, len==2, "%s: needs 2 arguments, not %d", METHOD, len);
-    file = info->file = stkvt(1);
-    proc = info->proc = stkvt(2);
+    ValueTArgs args;
+    callargs(vm, base, len, callstate, &args);
+    int argn = args_count(vm, &args);
+    Assert(vm, argn == 2, "%s: needs 2 arguments, not %d", METHOD, argn);
+    file = scm_args_next(vm, &args);
+    proc = scm_args_next(vm, &args);
+    info->file = *file;
+    info->proc = *proc;
   }
+  file = &info->file;
+  proc = &info->proc;
   AssertVT(vm, isstr(file), file, "%s: not a string", METHOD);
   if (isnativeproc(proc))
   {
@@ -2460,8 +2468,9 @@ static void withinputfromfile(VM* vm, CallFrame* frm, ValueT* base, int* olen, C
   info.state = callstate;
   info.argnum = 0;
   callwithfile(vm, base, *olen, &info, METHOD);
-  ValueT* proc = info.proc;
-  ValueT* file = info.file;
+  Sgcvar2(vm, proc, file);
+  *proc = info.proc;
+  *file = info.file;
   StrPtr fn = strref(file);
   const char* filename = Ssstr(fn);
   FILE* fhandle = fopen(filename, "r");
@@ -2470,7 +2479,7 @@ static void withinputfromfile(VM* vm, CallFrame* frm, ValueT* base, int* olen, C
     Print("%s: error read file %s", METHOD, filename);
     throw "ReadError: failed to read file";
   }
-  *stkvt(0) = proc;
+  *stkvt(0) = *proc;
   InputPortObj* iport = NULL;
   setiport(stkvt(1), iport = Sr0(vm, InputPortObj));
   iport->file = fhandle;
@@ -2494,8 +2503,9 @@ static void withoutputtofile(VM* vm, CallFrame* frm, ValueT* base, int* olen, Ca
   info.state = callstate;
   info.argnum = 0;
   callwithfile(vm, base, *olen, &info, METHOD);
-  ValueT* proc = info.proc;
-  ValueT* file = info.file;
+  Sgcvar2(vm, proc, file);
+  *proc = info.proc;
+  *file = info.file;
   StrPtr fn = strref(file);
   const char* filename = Ssstr(fn);
   FILE* fhandle = fopen(filename, "w");
@@ -2504,7 +2514,7 @@ static void withoutputtofile(VM* vm, CallFrame* frm, ValueT* base, int* olen, Ca
     Print("%s: error create file %s", METHOD, filename);
     throw "Error: failed to create file";
   }
-  *stkvt(0) = proc;
+  *stkvt(0) = *proc;
   OutputPortFileObj* oport = NULL;
   setoport(stkvt(1), oport = Sr0(vm, OutputPortFileObj));
   oport->file = fhandle;
@@ -3021,10 +3031,12 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
         state->argvready = true;
         return CALL_COMPLEX_RECALL;
       }
-      if (target->complexid == NATIVE_COMPLEX_FORCE)
+      if (target->complexid == NATIVE_COMPLEX_FORCE ||
+          target->complexid == NATIVE_COMPLEX_WITH_IN_FILE ||
+          target->complexid == NATIVE_COMPLEX_WITH_OUT_FILE)
       {
-        /* force consumes a single argument; feed it the same flat+tail view
-           used by closure/native targets so no arglist is materialized. */
+        /* These complex handlers consume a flat+tail view via callargs;
+           feed it directly so no arglist is materialized. */
         ValueT* base = *procp;
         *base = base[1];
         args_init(&state->argv, base + 2, *len - 2, base + *len);
