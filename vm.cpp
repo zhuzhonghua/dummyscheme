@@ -2865,6 +2865,29 @@ static void applychecktail(VM* vm, ValueT* base, int len, CallAppState* state)
   AssertVT(vm, SCM::listp(lastarg), lastarg, "apply: contract violation list?");
 }
 
+/* apply's single argument-shaping operation: target A shifts left one slot,
+   and the final argument B (a list) is split so car(B) lands in the last flat
+   slot and cdr(B) stays put as the view tail.  Every target sees this same
+   flat+tail shape; fixedn is how many leading slots a cursor native reads
+   directly from the stack before its cursor. */
+static void applyshape(ValueT* base, int len, int fixedn, CallAppState* state)
+{
+  for (int i = 0; i < len; i++)
+    base[i] = base[i+1];             /* A into slot 0, args shift left one */
+  ValueT* B = base + len - 1;        /* the final list argument */
+  int argn = isnull(B) ? len - 2 : len - 1;
+  if (fixedn > argn)
+    fixedn = argn;                   /* fewer args than fixed params */
+  ValueT* tail = isnull(B) ? B : base + len;
+  if (!isnull(B))
+  {
+    base[len] = *Scdr(B);            /* cdr(B) stays in B's slot */
+    *B = *Scar(B);                   /* car(B) into the last flat slot */
+  }
+  args_init(&state->argv, base + 1 + fixedn, argn - fixedn, tail);
+  state->argvready = true;
+}
+
 /* Try the paths that bind the target straight from call-site slots, without
    materializing an argument list.  Returns true once a view is installed (the
    caller then recalls); false means fall through to the general applyview. */
@@ -2874,35 +2897,16 @@ static bool applyfastview(ValueT** procp, int* len, CallAppState* state)
     return false;
   ValueT* target = *procp + 1;
   NativeProcObj* np = isnativeproc(target) ? nativeprocref(target) : NULL;
-  if (np && np->argcursor && !np->iscomplex() && *len - 2 >= np->argnum - 1)
-  {
-    /* Cursor native: keep fixed args in flat, the trailing list in tail. */
-    int fixedn = np->argnum - 1;
-    ValueT* base = *procp;
-    for (int i = 0; i < *len; i++)
-      base[i] = base[i+1];
-    state->argv.flat = base + 1 + fixedn;
-    state->argv.flatn = *len - 2 - fixedn;
-    state->argv.tail = base + *len - 1;
-    state->argvready = true;
-    return true;
-  }
-  /* All other direct targets (ordinary natives, migrated complex handlers,
-     closures) share one flat prefix + trailing list view.  APPLY itself and
-     %values->list need applyview: the former splices a nested tail, the
-     latter rejects apply. */
-  if (isclosure(target) ||
-      (np && !np->argcursor &&
-       np->complexid != NATIVE_COMPLEX_APPLY &&
-       np->complexid != NATIVE_COMPLEX_VALUES2LIST))
-  {
-    ValueT* base = *procp;
-    *base = base[1];
-    args_init(&state->argv, base + 2, *len - 2, base + *len);
-    state->argvready = true;
-    return true;
-  }
-  return false;
+  int fixedn = 0;
+  if (np && np->argcursor && !np->iscomplex())
+    fixedn = np->argnum - 1;
+  else if (!(isclosure(target) ||
+             (np && !np->argcursor &&
+              np->complexid != NATIVE_COMPLEX_APPLY &&
+              np->complexid != NATIVE_COMPLEX_VALUES2LIST)))
+    return false;
+  applyshape(*procp, *len, fixedn, state);
+  return true;
 }
 
 /* General path: peel the target off the apply view, splice its final list
