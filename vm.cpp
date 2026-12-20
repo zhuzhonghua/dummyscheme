@@ -2842,86 +2842,101 @@ static CallComplexAct cocallyield(VM* vm, CallFrame** frm, ValueT** procp, int* 
   return coyield(vm, frm, *procp, &args, state->istail);
 }
 
+/* Validate the trailing list for a stack-slot apply.  The fast paths rely on
+   it and never re-check the tail; a view-sourced apply (nested apply) is
+   validated by applyview instead. */
+static void applychecktail(VM* vm, ValueT* base, int len)
+{
+  Assert(vm, len >= 2, "apply: arity mismatch, provide %d need at least 2", len);
+  ValueT* lastarg = base + len;
+  AssertVT(vm, SCM::listp(lastarg), lastarg, "apply: contract violation list?");
+}
+
+/* Try the paths that bind the target straight from call-site slots, without
+   materializing an argument list.  Returns true once a view is installed (the
+   caller then recalls); false means fall through to the general applyview. */
+static bool applyfastview(ValueT** procp, int* len, CallAppState* state)
+{
+  if (*len < 2)
+    return false;
+  ValueT* target = *procp + 1;
+  NativeProcObj* np = isnativeproc(target) ? nativeprocref(target) : NULL;
+  if (np && np->argcursor && !np->iscomplex() && *len - 2 >= np->argnum - 1)
+  {
+    /* Cursor native: keep fixed args in flat, the trailing list in tail. */
+    int fixedn = np->argnum - 1;
+    ValueT* base = *procp;
+    for (int i = 0; i < *len; i++)
+      base[i] = base[i+1];
+    state->argv.flat = base + 1 + fixedn;
+    state->argv.flatn = *len - 2 - fixedn;
+    state->argv.tail = base + *len - 1;
+    state->argvready = true;
+    return true;
+  }
+  /* All other direct targets (ordinary natives, migrated complex handlers,
+     closures) share one flat prefix + trailing list view.  APPLY itself and
+     %values->list need applyview: the former splices a nested tail, the
+     latter rejects apply. */
+  if (isclosure(target) ||
+      (np && !np->argcursor &&
+       np->complexid != NATIVE_COMPLEX_APPLY &&
+       np->complexid != NATIVE_COMPLEX_VALUES2LIST))
+  {
+    ValueT* base = *procp;
+    *base = base[1];
+    args_init(&state->argv, base + 2, *len - 2, base + *len);
+    state->argvready = true;
+    return true;
+  }
+  return false;
+}
+
+/* General path: peel the target off the apply view, splice its final list
+   argument in place, then recall the target with the resulting view. */
+static CallComplexAct applyview(VM* vm, ValueT** procp, int* len, CallAppState* state)
+{
+  ValueTArgs v;
+  callargs(vm, *procp, *len, state, &v);
+  int n = args_count(vm, &v);
+  Assert(vm, n >= 2, "apply: arity mismatch, provide %d need at least 2", n);
+  ValueT target = *scm_args_next(vm, &v);   /* first arg = procedure */
+  if (isnativeproc(&target) && nativeprocref(&target)->complexid == NATIVE_COMPLEX_VALUES2LIST)
+  {
+    Error(vm, "%values->list: cannot be applied");
+    return CALL_COMPLEX_NONE;
+  }
+  **procp = target;
+
+  /* v now holds the remaining args; its last element is the list to splice. */
+  ValueTArgs w;
+  if (v.tail != NULL)
+  {
+    applyprefixtail(vm, v.tail, n - 1 - v.flatn, v.tail);
+    args_init(&w, v.flat, v.flatn, v.tail);
+  }
+  else
+  {
+    ValueT* last = v.flat + v.flatn - 1;
+    AssertVT(vm, SCM::listp(last), last, "apply: contract violation list?");
+    args_init(&w, v.flat, v.flatn - 1, last);
+  }
+  state->argv = w;
+  state->argvready = true;
+  *len = 0;
+  return CALL_COMPLEX_RECALL;
+}
+
 static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, int* len, CallAppState* state)
 {
   NativeProcObj* nproc = nativeprocref(*procp);
   switch(nproc->complexid) {
   case NATIVE_COMPLEX_APPLY: {
     if (!state->argvready)
-    {
-      /* Validate the trailing argument list once for every stack-slot apply.
-         The fast paths below rely on this and never check the tail itself.
-         A view-sourced apply (recalled from a previous apply) validates in
-         the unified fallback via args_count/applyprefixtail instead. */
-      Assert(vm, *len >= 2, "apply: arity mismatch, provide %d need at least 2", *len);
-      ValueT* lastarg = *procp + *len;
-      AssertVT(vm, SCM::listp(lastarg), lastarg, "apply: contract violation list?");
-    }
-    if (*len >= 2)
-    {
-      ValueT* target = *procp + 1;
-      NativeProcObj* np = isnativeproc(target) ? nativeprocref(target) : NULL;
-      if (np && np->argcursor && !np->iscomplex() && *len - 2 >= np->argnum - 1)
-      {
-        /* Cursor native: split fixed args from the trailing list directly. */
-        int fixedn = np->argnum - 1;
-        ValueT* base = *procp;
-        for (int i = 0; i < *len; i++)
-          base[i] = base[i+1];
-        state->argv.flat = base + 1 + fixedn;
-        state->argv.flatn = *len - 2 - fixedn;
-        state->argv.tail = base + *len - 1;
-        state->argvready = true;
-        return CALL_COMPLEX_RECALL;
-      }
-      /* Every other target consumes the same flat prefix + trailing list
-         view: ordinary natives, migrated complex handlers and closures all
-         bind from it without materializing an arglist.  APPLY itself and
-         %values->list are left to the fallback below: the former flattens a
-         nested apply tail, the latter rejects apply outright. */
-      if (isclosure(target) ||
-          (np && !np->argcursor &&
-           np->complexid != NATIVE_COMPLEX_APPLY &&
-           np->complexid != NATIVE_COMPLEX_VALUES2LIST))
-      {
-        ValueT* base = *procp;
-        *base = base[1];
-        args_init(&state->argv, base + 2, *len - 2, base + *len);
-        state->argvready = true;
-        return CALL_COMPLEX_RECALL;
-      }
-    }
-    /* Fallback: peel the target off the apply view, flatten the final list
-       argument in place, and recall the target with the resulting view. */
-    ValueTArgs v;
-    callargs(vm, *procp, *len, state, &v);
-    int n = args_count(vm, &v);
-    Assert(vm, n >= 2, "apply: arity mismatch, provide %d need at least 2", n);
-    ValueT target = *scm_args_next(vm, &v);   /* first arg = procedure */
-    if (isnativeproc(&target) && nativeprocref(&target)->complexid == NATIVE_COMPLEX_VALUES2LIST)
-    {
-      Error(vm, "%values->list: cannot be applied");
-      return CALL_COMPLEX_NONE;
-    }
-    **procp = target;
-
-    /* v now holds the remaining args; its last element is the list to splice. */
-    ValueTArgs w;
-    if (v.tail != NULL)
-    {
-      applyprefixtail(vm, v.tail, n - 1 - v.flatn, v.tail);
-      args_init(&w, v.flat, v.flatn, v.tail);
-    }
-    else
-    {
-      ValueT* last = v.flat + v.flatn - 1;
-      AssertVT(vm, SCM::listp(last), last, "apply: contract violation list?");
-      args_init(&w, v.flat, v.flatn - 1, last);
-    }
-    state->argv = w;
-    state->argvready = true;
-    *len = 0;
-    return CALL_COMPLEX_RECALL;
+      applychecktail(vm, *procp, *len);
+    if (applyfastview(procp, len, state))
+      return CALL_COMPLEX_RECALL;
+    return applyview(vm, procp, len, state);
   }
   case NATIVE_COMPLEX_CALLCC: {
     checkcallcc(vm, frm, procp, len, state);
