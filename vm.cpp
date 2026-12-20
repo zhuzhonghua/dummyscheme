@@ -2269,23 +2269,45 @@ static ValueT* singlevalue(VM* vm, ValueT* value, const char* who)
   return value;
 }
 
-/* packvals: pack base[0..len) into a single-slot value, same convention as values:
-   0 values -> null; 1 value -> bare value (fast path); >=2 -> ValuesObj
-   (R7RS values convention) */
-static ValueT packvals(VM* vm, ValueT* base, int len)
+/* Turn the tail of an apply view into the actual argument suffix of the
+   target call.  `src` holds a proper list of `n` apply arguments whose last
+   element must itself be a list L; the result placed in `*dst` is the list
+   of the first n-1 elements followed by the elements of L (reusing L when
+   n == 1). */
+static void applyprefixtail(VM* vm, ValueT* src, int n, ValueT* dst)
 {
-  if (len == 0)
-    return Snullref;
-  if (len == 1)
-    return *base;
-  Sgcvar1(vm, vals);
-  for (int i = len - 1; i >= 0; i--)
-    setpair(vals, SCM::cons(vm, base + i, vals));
-  ValuesObj* obj = Sr0(vm, ValuesObj);
-  obj->data = *vals;
-  ValueT out;
-  setvaluesobj(&out, obj);
-  return out;
+  Assert(vm, n >= 1, "internal error, empty apply tail");
+  ValueT* lastp = src;
+  for (int i = 0; i < n - 1; i++)
+  {
+    Assert(vm, ispair(lastp), "internal error, apply tail too short");
+    lastp = Scdr(lastp);
+  }
+  Assert(vm, ispair(lastp), "internal error, apply tail too short");
+  ValueT* Lcell = Scar(lastp);
+  AssertVT(vm, SCM::listp(Lcell), Lcell, "apply: contract violation list?");
+  if (n == 1)
+  {
+    *dst = *Lcell;
+    return;
+  }
+  Sgcvar2(vm, rev, result);
+  *rev = Snullref;
+  ValueT* p = src;
+  for (int i = 0; i < n - 1; i++)
+  {
+    Assert(vm, ispair(p), "internal error, apply tail too short");
+    setpair(rev, SCM::cons(vm, Scar(p), rev));
+    p = Scdr(p);
+  }
+  *result = *Lcell;
+  p = rev;
+  while (ispair(p))
+  {
+    setpair(result, SCM::cons(vm, Scar(p), result));
+    p = Scdr(p);
+  }
+  *dst = *result;
 }
 
 static void shrinkapplyarity(VM* vm, ValueT* base, int* olen)
@@ -2999,12 +3021,12 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   NativeProcObj* nproc = nativeprocref(*procp);
   switch(nproc->complexid) {
   case NATIVE_COMPLEX_APPLY: {
-    if (!state->fromapply)
+    if (!state->fromapply && !state->argvready)
     {
-      /* Validate the trailing argument list once for every apply path.
-         The cursor-native fast path below relies on this and never checks
-         the tail itself.  Nested apply keeps its own check in
-         flatshrinkapplyarity, so it is excluded here. */
+      /* Validate the trailing argument list once for every stack-slot apply.
+         The fast paths below rely on this and never check the tail itself.
+         A view-sourced apply (recalled from a previous apply) validates in
+         the unified fallback via args_count/applyprefixtail instead. */
       Assert(vm, *len >= 2, "apply: arity mismatch, provide %d need at least 2", *len);
       ValueT* lastarg = *procp + *len;
       AssertVT(vm, SCM::listp(lastarg), lastarg, "apply: contract violation list?");
@@ -3066,8 +3088,57 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
       flatshrinkapplyarity(vm, *procp, *procp+(*len));
     else
     {
-      shrinkapplyarity(vm, *procp, len);
-      state->fromapply = true;
+      /* Build the target's argument view directly from the apply view.  For
+         a tail-sourced view (nested apply) applyprefixtail flattens the
+         trailing list so the target sees ordinary flat+tail slots. */
+      ValueTArgs v;
+      callargs(vm, *procp, *len, state, &v);
+      int n = args_count(vm, &v);
+      Assert(vm, n >= 2, "apply: arity mismatch, provide %d need at least 2", n);
+      int f = v.flatn;
+      int t = n - f;
+      ValueT target;
+      if (f > 0)
+        target = v.flat[0];
+      else
+      {
+        Assert(vm, v.tail != NULL && ispair(v.tail), "internal error, apply view empty");
+        target = *Scar(v.tail);
+      }
+      if (isnativeproc(&target) && nativeprocref(&target)->complexid == NATIVE_COMPLEX_VALUES2LIST)
+      {
+        Error(vm, "%values->list: cannot be applied");
+        return CALL_COMPLEX_NONE;
+      }
+      **procp = target;
+      ValueTArgs w;
+      if (f > 0)
+      {
+        if (t == 0)
+        {
+          Assert(vm, f >= 2, "internal error, apply flat view too short");
+          ValueT* lastcell = v.flat + f - 1;
+          AssertVT(vm, SCM::listp(lastcell), lastcell, "apply: contract violation list?");
+          args_init(&w, v.flat + 1, f - 2, lastcell);
+        }
+        else
+        {
+          Assert(vm, v.tail != NULL, "internal error, apply tail missing");
+          applyprefixtail(vm, v.tail, t, v.tail);
+          args_init(&w, v.flat + 1, f - 1, v.tail);
+        }
+      }
+      else
+      {
+        Assert(vm, v.tail != NULL && ispair(v.tail), "internal error, apply view empty");
+        Assert(vm, t >= 2, "internal error, apply view too short");
+        ValueT* rest = Scdr(v.tail);
+        applyprefixtail(vm, rest, t - 1, v.tail);
+        args_init(&w, v.flat, 0, v.tail);
+      }
+      state->argv = w;
+      state->argvready = true;
+      *len = 0;
     }
     return CALL_COMPLEX_RECALL;
   }
