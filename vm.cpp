@@ -2310,44 +2310,6 @@ static void applyprefixtail(VM* vm, ValueT* src, int n, ValueT* dst)
   *dst = *result;
 }
 
-static void shrinkapplyarity(VM* vm, ValueT* base, int* olen)
-{
-  int len = *olen;
-  Assert(vm, len >= 2, "apply: arity mismatch, provide %d need at least 2", len);
-  VM* stk = vm;
-  ValueT* lastarg = stkvt(len);
-  AssertVT(vm, SCM::listp(lastarg), lastarg, "apply: contract violation list?");
-  for (int i = len-1; i >= 2; i--)
-    setpair(stkvt(i), SCM::cons(vm, stkvt(i), stkvt(i+1)));
-  *stkvt(0) = stkvt(1);
-  *stkvt(1) = stkvt(2);
-  stk->setvoid(stkvt(2), stkvt(len));
-  *olen = 1;
-}
-
-static void flatshrinkapplyarity(VM* vm, ValueT* base, ValueT* arg)
-{
-  // flatten
-  int arglen = SCM::length(vm, arg);
-  Assert(vm, arglen >= 2, "apply: arity mismatch, provide %d need at least 2", arglen);
-  Sgcvar2(vm, arrarg, out);
-  ArrayObj* arr = NULL;
-  setarray(arrarg, arr = Sr2(vm, ArrayObj, vm, arglen));
-  int i = 0;
-  PAIR_FOR(p, arg)
-    arr->set(i++, Scar(p));
-  // shrink
-  ValueT* lastarg = arr->get(i-1);
-  AssertVT(vm, SCM::listp(lastarg), lastarg, "apply: contract violation list?");
-  for (int j = arglen-2; j >= 1; j--)
-  {
-    ValueT* ki = arr->get(j), *ki1 = arr->get(j+1);
-    setpair(ki, SCM::cons(vm, ki, ki1));
-  }
-  *stkvt(0) = arr->get(0);
-  *stkvt(1) = arr->get(1);
-}
-
 static CallFrame* cowfrm(VM* vm, CallFrame* src)
 {
   Sgcvar1(vm, hold);
@@ -3021,7 +2983,7 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   NativeProcObj* nproc = nativeprocref(*procp);
   switch(nproc->complexid) {
   case NATIVE_COMPLEX_APPLY: {
-    if (!state->fromapply && !state->argvready)
+    if (!state->argvready)
     {
       /* Validate the trailing argument list once for every stack-slot apply.
          The fast paths below rely on this and never check the tail itself.
@@ -3031,7 +2993,7 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
       ValueT* lastarg = *procp + *len;
       AssertVT(vm, SCM::listp(lastarg), lastarg, "apply: contract violation list?");
     }
-    if (!state->fromapply && *len >= 2 && isnativeproc(*procp + 1))
+    if (*len >= 2 && isnativeproc(*procp + 1))
     {
       NativeProcObj* target = nativeprocref(*procp + 1);
       int fixedn = target->argnum - 1;
@@ -3074,7 +3036,7 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
         return CALL_COMPLEX_RECALL;
       }
     }
-    if (!state->fromapply && *len >= 2 && isclosure(*procp + 1))
+    if (*len >= 2 && isclosure(*procp + 1))
     {
       /* Bind the closure directly from the flat prefix + tail list view;
          no arglist is materialized by shrink/expandarity. */
@@ -3084,9 +3046,6 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
       state->argvready = true;
       return CALL_COMPLEX_RECALL;
     }
-    if (state->fromapply)
-      flatshrinkapplyarity(vm, *procp, *procp+(*len));
-    else
     {
       /* Build the target's argument view directly from the apply view.  For
          a tail-sourced view (nested apply) applyprefixtail flattens the
