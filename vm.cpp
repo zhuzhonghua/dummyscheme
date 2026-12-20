@@ -2104,6 +2104,63 @@ struct CallAppState {
   ValueTArgs argv;
 };
 
+/* Argument-view helpers over ValueTArgs.  An apply-sourced view describes a
+   flat prefix followed by a proper-list tail; consumers read it through
+   scm_args_next and never materialize the whole argument list. */
+static void args_init(ValueTArgs* args, ValueT* flat, int flatn, ValueT* tail)
+{
+  args->flat = flat;
+  args->flatn = flatn;
+  args->tail = tail;
+}
+
+/* Consume the remaining flat prefix and tail into one list.  The tail is
+   reused as the suffix (zero cons for a sole apply tail); only the remaining
+   flat prefix is consed in front of it. */
+static ValueT args_packrest(VM* vm, ValueTArgs* args)
+{
+  int flatn = args->flatn;
+  Sgcvar1(vm, rest);
+  *rest = (args->tail != NULL) ? *args->tail : Snullref;
+  for (int i = flatn - 1; i >= 0; i--)
+    setpair(rest, SCM::cons(vm, args->flat + i, rest));
+  args->flat += flatn;
+  args->flatn = 0;
+  args->tail = NULL;
+  return *rest;
+}
+
+/* Bind a closure's fixed/rest slots from an apply-sourced argument view,
+   keeping the former expandarity wording and skipping singlevalue. */
+static void bindclosureargs(VM* vm, ValueT* base, LambdaPtr lambda, ValueTArgs* args)
+{
+  int argnum = lambda->argnum;
+  if (lambda->argrest)
+  {
+    int fixed = argnum - 1;
+    for (int i = 0; i < fixed; i++)
+    {
+      ValueT* v = scm_args_next(vm, args);
+      if (v == NULL)
+        Error(vm, ": arity mismatch, provide %d, need at least %d", i + 1, fixed);
+      base[1 + i] = *v;
+    }
+    base[argnum] = args_packrest(vm, args);
+  }
+  else
+  {
+    for (int i = 0; i < argnum; i++)
+    {
+      ValueT* v = scm_args_next(vm, args);
+      if (v == NULL)
+        Error(vm, ": arity mismatch, provide %d, need %d", i + 1, argnum);
+      base[1 + i] = *v;
+    }
+    ValueT* extra = scm_args_next(vm, args);
+    Assert(vm, extra == NULL, ": arity mismatch, provide more then need %d", argnum);
+  }
+}
+
 static void shrinkarity(VM* vm, ValueT* base, int len, int argnum)
 {
   if (len >= argnum)
@@ -2661,12 +2718,21 @@ static void boxcapturedlocals(VM* vm, CallFrame* frm, LambdaPtr lambda)
 static CallFrame* ctorclosurefrm(VM* vm, bool istail, CallFrame* frm, ValueT* base, int len, CallAppState* callstate)
 {
   ClosurePtr newcall = closureref(base);
-  if (!callstate->fromapply)
+  if (callstate->argvready)
   {
-    for (int i = 1; i <= len; i++)
-      base[i] = *singlevalue(vm, base + i, "procedure");
+    ValueTArgs args = callstate->argv;
+    callstate->argvready = false;
+    bindclosureargs(vm, base, newcall->lambda, &args);
   }
-  ensurearity(vm, base, len, newcall->lambda->argnum, newcall->lambda->argrest, "", callstate->fromapply);
+  else
+  {
+    if (!callstate->fromapply)
+    {
+      for (int i = 1; i <= len; i++)
+        base[i] = *singlevalue(vm, base + i, "procedure");
+    }
+    ensurearity(vm, base, len, newcall->lambda->argnum, newcall->lambda->argrest, "", callstate->fromapply);
+  }
   if (!istail || callstate->callcc || callstate->unwind || callstate->force || callstate->dywind)
   {
     if ((callstate->force || callstate->callcc || callstate->unwind) && istail)
@@ -2914,6 +2980,16 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
         state->argvready = true;
         return CALL_COMPLEX_RECALL;
       }
+    }
+    if (!state->fromapply && *len >= 2 && isclosure(*procp + 1))
+    {
+      /* Bind the closure directly from the flat prefix + tail list view;
+         no arglist is materialized by shrink/expandarity. */
+      ValueT* base = *procp;
+      *base = base[1];
+      args_init(&state->argv, base + 2, *len - 2, base + *len);
+      state->argvready = true;
+      return CALL_COMPLEX_RECALL;
     }
     if (state->fromapply)
       flatshrinkapplyarity(vm, *procp, *procp+(*len));
