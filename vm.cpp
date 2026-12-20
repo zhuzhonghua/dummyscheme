@@ -2741,9 +2741,10 @@ static void callvalues(VM* vm, ValueT* base, int len, CallAppState* state)
   }
   else
   {
+    ValueTArgs args;
+    callargs(vm, base, len, state, &args);
     Sgcvar1(vm, vals);
-    for (int i = len - 1; i >= 0; i--)
-      setpair(vals, SCM::cons(vm, base + 1 + i, vals));
+    *vals = args_packrest(vm, &args);
     obj->data = *vals;
     for (int i = 0; i < len; i++)
       *(base + 1 + i) = Svoidref;
@@ -3046,7 +3047,8 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
           target->complexid == NATIVE_COMPLEX_WITH_IN_FILE ||
           target->complexid == NATIVE_COMPLEX_WITH_OUT_FILE ||
           target->complexid == NATIVE_COMPLEX_DYNAMIC_WIND ||
-          target->complexid == NATIVE_COMPLEX_CALLCC)
+          target->complexid == NATIVE_COMPLEX_CALLCC ||
+          target->complexid == NATIVE_COMPLEX_VALUES)
       {
         /* These complex handlers consume a flat+tail view via callargs;
            feed it directly so no arglist is materialized. */
