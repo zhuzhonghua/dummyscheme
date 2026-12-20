@@ -2630,10 +2630,13 @@ static void calldynamicwind(VM* vm, CallFrame* frm, ValueT* base, int* olen, Cal
   }
   else
   {
-    Assert(vm, len==3, "%s: needs 3 arguments, not %d", METHOD, len);
-    before = stkvt(1);
-    body = stkvt(2);
-    after = stkvt(3);
+    ValueTArgs args;
+    callargs(vm, base, len, state, &args);
+    int argn = args_count(vm, &args);
+    Assert(vm, argn == 3, "%s: needs 3 arguments, not %d", METHOD, argn);
+    before = scm_args_next(vm, &args);
+    body = scm_args_next(vm, &args);
+    after = scm_args_next(vm, &args);
   }
   checkdywindlambda(vm, before, METHOD);
   checkdywindlambda(vm, body, METHOD);
@@ -3033,7 +3036,8 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
       }
       if (target->complexid == NATIVE_COMPLEX_FORCE ||
           target->complexid == NATIVE_COMPLEX_WITH_IN_FILE ||
-          target->complexid == NATIVE_COMPLEX_WITH_OUT_FILE)
+          target->complexid == NATIVE_COMPLEX_WITH_OUT_FILE ||
+          target->complexid == NATIVE_COMPLEX_DYNAMIC_WIND)
       {
         /* These complex handlers consume a flat+tail view via callargs;
            feed it directly so no arglist is materialized. */
