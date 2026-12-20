@@ -2924,20 +2924,18 @@ static CallComplexAct applyview(VM* vm, ValueT** procp, int* len, CallAppState* 
   }
   **procp = target;
 
-  /* v now holds the remaining args; its last element is the list to splice. */
-  ValueTArgs w;
+  /* v now holds the remaining args; its last element is the list to splice.
+     A call-site layout matches applyshape's assumption, so reuse it for the
+     same car(B)/cdr(B) shape as the fast path.  A recalled view has no spare
+     slot for cdr(B) and keeps B whole as the tail. */
   if (v.tail != NULL)
   {
     applyprefixtail(vm, v.tail, n - 1 - v.flatn, v.tail);
-    args_init(&w, v.flat, v.flatn, v.tail);
+    args_init(&state->argv, v.flat, v.flatn, v.tail);
+    state->argvready = true;
   }
   else
-  {
-    ValueT* last = v.flat + v.flatn - 1;
-    args_init(&w, v.flat, v.flatn - 1, last);
-  }
-  state->argv = w;
-  state->argvready = true;
+    applyshape(*procp, *len, 0, state);
   *len = 0;
   return CALL_COMPLEX_RECALL;
 }
