@@ -2130,19 +2130,20 @@ static ValueT args_packrest(VM* vm, ValueTArgs* args)
   return *rest;
 }
 
-/* Bind a closure's fixed/rest slots from an apply-sourced argument view,
-   keeping the former expandarity wording and skipping singlevalue. */
-static void bindclosureargs(VM* vm, ValueT* base, LambdaPtr lambda, ValueTArgs* args)
+/* Bind fixed/rest slots from an apply-sourced argument view, keeping the
+   former expandarity wording.  fname is the procedure name for diagnostics;
+   closures pass an empty string (their former text had no name prefix). */
+static void bindargs(VM* vm, ValueT* base, int argnum, bool argrest,
+                     const char* fname, ValueTArgs* args)
 {
-  int argnum = lambda->argnum;
-  if (lambda->argrest)
+  if (argrest)
   {
     int fixed = argnum - 1;
     for (int i = 0; i < fixed; i++)
     {
       ValueT* v = scm_args_next(vm, args);
       if (v == NULL)
-        Error(vm, ": arity mismatch, provide %d, need at least %d", i + 1, fixed);
+        Error(vm, "%s: arity mismatch, provide %d, need at least %d", fname, i + 1, fixed);
       base[1 + i] = *v;
     }
     base[argnum] = args_packrest(vm, args);
@@ -2153,40 +2154,8 @@ static void bindclosureargs(VM* vm, ValueT* base, LambdaPtr lambda, ValueTArgs* 
     {
       ValueT* v = scm_args_next(vm, args);
       if (v == NULL)
-        Error(vm, ": arity mismatch, provide %d, need %d", i + 1, argnum);
-      base[1 + i] = *v;
-    }
-    ValueT* extra = scm_args_next(vm, args);
-    Assert(vm, extra == NULL, ": arity mismatch, provide more then need %d", argnum);
-  }
-}
-
-/* Bind a non-cursor native's fixed/rest slots from an apply-sourced view,
-   keeping the former expandarity wording. */
-static void bindnativeargs(VM* vm, ValueT* proc, NativeProcObj* nproc, ValueTArgs* args)
-{
-  const char* fname = Ssstr(nproc->var);
-  int argnum = nproc->argnum;
-  if (nproc->argrest)
-  {
-    int fixed = argnum - 1;
-    for (int i = 0; i < fixed; i++)
-    {
-      ValueT* v = scm_args_next(vm, args);
-      if (v == NULL)
-        Error(vm, "%s: arity mismatch, provide %d, need at least %d", fname, i + 1, fixed);
-      proc[1 + i] = *v;
-    }
-    proc[argnum] = args_packrest(vm, args);
-  }
-  else
-  {
-    for (int i = 0; i < argnum; i++)
-    {
-      ValueT* v = scm_args_next(vm, args);
-      if (v == NULL)
         Error(vm, "%s: arity mismatch, provide %d, need %d", fname, i + 1, argnum);
-      proc[1 + i] = *v;
+      base[1 + i] = *v;
     }
     ValueT* extra = scm_args_next(vm, args);
     Assert(vm, extra == NULL, "%s: arity mismatch, provide more then need %d", fname, argnum);
@@ -2754,7 +2723,7 @@ static CallFrame* ctorclosurefrm(VM* vm, bool istail, CallFrame* frm, ValueT* ba
   {
     ValueTArgs args = callstate->argv;
     callstate->argvready = false;
-    bindclosureargs(vm, base, newcall->lambda, &args);
+    bindargs(vm, base, newcall->lambda->argnum, newcall->lambda->argrest, "", &args);
   }
   else
   {
@@ -3116,7 +3085,7 @@ static CallNativeAct callnativeproc(VM* vm, CallFrame* frm, ValueT* proc, int le
       *proc = scmcallcproc(vm, nproc, proc+1, &view);
     else
     {
-      bindnativeargs(vm, proc, nproc, &view);
+      bindargs(vm, proc, nproc->argnum, nproc->argrest, Ssstr(nproc->var), &view);
       *proc = scmcallcproc(vm, nproc, proc+1, NULL);
     }
   }
