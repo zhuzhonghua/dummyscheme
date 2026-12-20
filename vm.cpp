@@ -2114,6 +2114,32 @@ static void args_init(ValueTArgs* args, ValueT* flat, int flatn, ValueT* tail)
   args->tail = tail;
 }
 
+/* Number of arguments in a view: flat prefix plus the tail list length. */
+static int args_count(VM* vm, const ValueTArgs* args)
+{
+  int n = args->flatn;
+  if (args->tail == NULL)
+    return n;
+  int tailn = SCM::thlength(args->tail);
+  Assert(vm, tailn >= 0, "internal error, argument tail is not a proper list");
+  return n + tailn;
+}
+
+/* Argument view for a complex native: the apply/recall view if one was
+   installed, otherwise the plain call-site slots (base+1 .. base+len). */
+static void callargs(VM* vm, ValueT* base, int len, CallAppState* state,
+    ValueTArgs* args)
+{
+  (void)vm;
+  if (state->argvready)
+  {
+    *args = state->argv;
+    state->argvready = false;
+  }
+  else
+    args_init(args, base + 1, len, NULL);
+}
+
 /* Consume the remaining flat prefix and tail into one list.  The tail is
    reused as the suffix (zero cons for a sole apply tail); only the remaining
    flat prefix is consed in front of it. */
@@ -2522,8 +2548,11 @@ static bool callforce(VM* vm, CallFrame* frm, ValueT* base, int* olen, CallAppSt
   }
   else
   {
-    Assert(vm, len==1, "%s: needs 1 arguments, not %d", METHOD, len);
-    proc = stkvt(1);
+    ValueTArgs args;
+    callargs(vm, base, len, state, &args);
+    int argn = args_count(vm, &args);
+    Assert(vm, argn == 1, "%s: needs 1 arguments, not %d", METHOD, argn);
+    proc = scm_args_next(vm, &args);
   }
   *olen = 0;
   if (ispromise(proc))
@@ -2538,6 +2567,7 @@ static bool callforce(VM* vm, CallFrame* frm, ValueT* base, int* olen, CallAppSt
     else
     {
       state->force = true;
+      *stkvt(1) = *proc;
       setclosure(stkvt(0), prom->cell->clo);
       return true;
     }
@@ -2985,6 +3015,16 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
       {
         /* Bind the native directly from the flat prefix + tail list view;
            no arglist is materialized by shrink/expandarity. */
+        ValueT* base = *procp;
+        *base = base[1];
+        args_init(&state->argv, base + 2, *len - 2, base + *len);
+        state->argvready = true;
+        return CALL_COMPLEX_RECALL;
+      }
+      if (target->complexid == NATIVE_COMPLEX_FORCE)
+      {
+        /* force consumes a single argument; feed it the same flat+tail view
+           used by closure/native targets so no arglist is materialized. */
         ValueT* base = *procp;
         *base = base[1];
         args_init(&state->argv, base + 2, *len - 2, base + *len);
