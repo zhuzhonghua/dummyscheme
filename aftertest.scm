@@ -2144,6 +2144,49 @@
 (check 'apply4-force (apply apply (list apply (list apply (list force (list (delay 42)))))) 42)
 (check 'apply3-values (call-with-values (lambda () (apply apply (list apply (list values '(1 2 3))))) list) '(1 2 3))
 
+;; flat+tail shape: applyfastview (cursor native / rest native / closure),
+;; prefix args before the final list, empty/single-element tails.
+(check 'shape-prefix-add (apply + 1 2 3 '(4 5)) 15)
+(check 'shape-prefix-lt (apply < 1 2 '(3 4)) #t)
+(check 'shape-prefix-list (apply list 1 2 '(3 4)) '(1 2 3 4))
+(check 'shape-cons (apply cons '(1 2)) '(1 . 2))
+(check 'shape-empty-tail (apply + 1 2 '()) 3)
+(check 'shape-empty-list (apply list '()) '())
+(check 'shape-single-tail (apply + '(7)) 7)
+(check 'shape-single-list (apply list '((1 2))) '((1 2)))
+(check 'shape-closure (apply (lambda (a b c) (+ a b c)) '(1 2 3)) 6)
+(check 'shape-closure-rest (apply (lambda args (length args)) 1 2 '(3 4)) 4)
+
+;; applyview non-view branch: target is apply, various prefix widths.
+(check 'view-nv-add (apply apply (list + '(1 2 3))) 6)
+(check 'view-nv-list (apply apply (list list '(1 2 3))) '(1 2 3))
+(check 'view-nv-add-prefix (apply apply (list + 1 2 '(3 4))) 10)
+;; wide-arity outer apply: recall must keep the real len (regression for
+;; "empty apply tail" on the old len=0 path).
+(check 'view-nv-wide (apply apply + '((1 2 3))) 6)
+(check 'view-nv-wide-prefix (apply apply + 1 '((2 3))) 6)
+
+;; applyview view branch: A itself is apply, so the tail is consumed in place.
+(check 'view-v-list (apply apply (list apply (list list '(1 2)))) '(1 2))
+(check 'view-v-add-prefix (apply apply (list apply (list + 1 2 '(3 4)))) 10)
+(check 'view-v-three (apply apply (list apply (list apply (list list '(1 2))))) '(1 2))
+(check 'view-v-force (apply apply (list apply (list force (list (delay 42))))) 42)
+(check 'view-v-values (call-with-values (lambda () (apply apply (list apply (list values '(1 2 3))))) list) '(1 2 3))
+
+;; complex handlers directly via apply (all migrated to the flat+tail view).
+(check 'shape-force (apply force (list (delay 42))) 42)
+(check 'shape-values (call-with-values (lambda () (apply values '(1 2 3))) list) '(1 2 3))
+(check 'shape-callcc (apply call-with-current-continuation (list (lambda (k) 7))) 7)
+(check 'shape-dw (apply dynamic-wind (list (lambda () 'b) (lambda () 42) (lambda () 'a))) 42)
+(check 'shape-eval (apply eval (list '(+ 1 2))) 3)
+
+;; boundary / mixed nesting
+(check 'shape-len (length (apply list '(1 2 3 4 5))) 5)
+(check 'view-empty (apply apply (list list '())) '())
+(check 'view-single (apply apply (list list '((9 8)))) '((9 8)))
+(check 'shape-mul (apply * 2 3 '(4 5)) 120)
+(check 'view-nv-mul (apply apply (list * 2 3 '(4 5))) 120)
+
 (define large-k #f)
 (define large-count 0)
 (check 'large-cont
