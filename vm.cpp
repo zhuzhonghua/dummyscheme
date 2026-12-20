@@ -2331,10 +2331,11 @@ static CallFrame* cowfrm(VM* vm, CallFrame* src)
   return dst;
 }
 
-static void checkcallcc(VM* vm, CallFrame** frm, ValueT** procp, int len, CallAppState* callstate)
+static void checkcallcc(VM* vm, CallFrame** frm, ValueT** procp, int* olen, CallAppState* callstate)
 {
   CallFrame* oldfrm = *frm;
   static const char* METHOD = "call-with-current-continuation";
+  int len = *olen;
   ValueT* base = *procp;
   ValueT* cc = stkvt(1);
   if (callstate->fromapply)
@@ -2345,7 +2346,13 @@ static void checkcallcc(VM* vm, CallFrame** frm, ValueT** procp, int len, CallAp
     callstate->fromapply = false;
   }
   else
-    Assert(vm, len==1, "%s: needs only 1 argument", METHOD);
+  {
+    ValueTArgs args;
+    callargs(vm, base, len, callstate, &args);
+    int argn = args_count(vm, &args);
+    Assert(vm, argn == 1, "%s: needs only 1 argument", METHOD);
+    cc = scm_args_next(vm, &args);
+  }
   bool argrest = false;
   if (isclosure(cc))
   {
@@ -2370,6 +2377,7 @@ static void checkcallcc(VM* vm, CallFrame** frm, ValueT** procp, int len, CallAp
   setcontinuation(stkvt(1), newcont);
   if (argrest) *stkvt(2) = Snullref;
   callstate->callcc = true;
+  *olen = 1;
   vm->curfrm = *frm = cowfrm(vm, oldfrm);
   *procp = (*frm)->base + (base - oldfrm->base);
 }
@@ -3037,7 +3045,8 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
       if (target->complexid == NATIVE_COMPLEX_FORCE ||
           target->complexid == NATIVE_COMPLEX_WITH_IN_FILE ||
           target->complexid == NATIVE_COMPLEX_WITH_OUT_FILE ||
-          target->complexid == NATIVE_COMPLEX_DYNAMIC_WIND)
+          target->complexid == NATIVE_COMPLEX_DYNAMIC_WIND ||
+          target->complexid == NATIVE_COMPLEX_CALLCC)
       {
         /* These complex handlers consume a flat+tail view via callargs;
            feed it directly so no arglist is materialized. */
@@ -3068,7 +3077,7 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
     return CALL_COMPLEX_RECALL;
   }
   case NATIVE_COMPLEX_CALLCC: {
-    checkcallcc(vm, frm, procp, *len, state);
+    checkcallcc(vm, frm, procp, len, state);
     return CALL_COMPLEX_RECALL;
   }
   case NATIVE_COMPLEX_WITH_IN_FILE: {
