@@ -2876,42 +2876,21 @@ static void coresume_run(VM* vm, VM* costk, CallFrame* target)
   }
 }
 
-static void placefirstargs(VM* vm, CallFrame* C0, LambdaPtr lambda, ValueT* args, int nargs, bool fromapply)
+static void placefirstargs(VM* vm, CallFrame* C0, LambdaPtr lambda, ValueTArgs* args)
 {
-    int n = fromapply ? SCM::thlength(args) : nargs;
+    int n = args_count(vm, args);
     if (lambda->argrest)
       Assert(vm, n >= lambda->argnum - 1, "coroutine: arity mismatch, provide %d need at least %d", n, lambda->argnum - 1);
     else
       Assert(vm, n == lambda->argnum, "coroutine: arity mismatch, provide %d need %d", n, lambda->argnum);
     int fixed = lambda->argrest ? lambda->argnum - 1 : lambda->argnum;
-    if (fromapply)
-    {
-      ValueT* p = args;
-      for (int i = 0; i < fixed; i++, p = Scdr(p))
-        *(C0->base + 1 + i) = Scar(p);
-      if (lambda->argrest)
-        *(C0->base + lambda->argnum) = p;   /* rest = the list tail */
-    }
-    else
-    {
-      for (int i = 0; i < fixed; i++)
-      *(C0->base + 1 + i) = *(args + i);
-      if (lambda->argrest)
-      {
-        if (n > fixed)
-        {
-          Sgcvar1(vm, rvals);
-          for (int i = n - 1; i >= fixed; i--)
-            setpair(rvals, SCM::cons(vm, args + i, rvals));
-          *(C0->base + lambda->argnum) = *rvals;
-        }
-        else
-          setnull(C0->base + lambda->argnum);
-      }
-    }
+    for (int i = 0; i < fixed; i++)
+      *(C0->base + 1 + i) = *scm_args_next(vm, args);
+    if (lambda->argrest)
+      *(C0->base + lambda->argnum) = args_packrest(vm, args);
 }
 
-static CallComplexAct coresume(VM* vm, CallFrame** frm, ValueT* base, VM* costk, ValueT* args, int nargs, bool fromapply, bool istail)
+static CallComplexAct coresume(VM* vm, CallFrame** frm, ValueT* base, VM* costk, ValueTArgs* args, bool istail)
 {
   VM* callerstk = vm;
   costk->state = CO_OK;
@@ -2922,7 +2901,7 @@ static CallComplexAct coresume(VM* vm, CallFrame** frm, ValueT* base, VM* costk,
     CallFrame* C0 = costk->curfrm;
     ClosurePtr body = closureref(C0->base);
     LambdaPtr lambda = body->lambda;
-    placefirstargs(vm, C0, lambda, args, nargs, fromapply);
+    placefirstargs(vm, C0, lambda, args);
     boxcapturedlocals(vm, C0, lambda);
     C0->setpc(lambda->getcodestart());
     coresume_run(vm, costk, C0);
@@ -2930,8 +2909,8 @@ static CallComplexAct coresume(VM* vm, CallFrame** frm, ValueT* base, VM* costk,
   }
     CallFrame* Y = costk->curfrm;
   /* later resume: pack 0..N args into the yield return slot (single slot);
-     apply packs straight off the list, plain call packs the call-site slots */
-  ValueT packed = fromapply ? SCM::packvalues(vm, args) : packvals(vm, args, nargs);
+     the argument view handles flat call slots and apply tails alike */
+  ValueT packed = args_packvalues(vm, args);
   G(vm)->ac0 = packed;
     if (costk->tail)
     {
@@ -2969,9 +2948,7 @@ static CallComplexAct cocallresume(VM* vm, CallFrame** frm, ValueT** procp, int*
   ValueT* base = *procp;
   ValueT* coarg = base + 1;
   VM* costk = NULL;
-  ValueT* args = NULL;
-  int nargs = 0;
-  bool fromapply = state->fromapply;
+  ValueTArgs args;
   if (state->fromapply)
   {
     AssertVT(vm, ispair(coarg), coarg, "%s: internal error in apply", METHOD);
@@ -2979,24 +2956,24 @@ static CallComplexAct cocallresume(VM* vm, CallFrame** frm, ValueT** procp, int*
     *coarg = Scar(coarg);
     AssertVT(vm, isstack(coarg), coarg, "%s: not a coroutine", METHOD);
     costk = stackref(coarg);
-    args = rest;                   /* the arg list; handled in coresume */
-    nargs = 0;
+    args_init(&args, NULL, 0, rest);   /* the arg list tail; handled in coresume */
     state->fromapply = false;
   }
   else
   {
-    Assert(vm, *len >= 1, "%s: needs at least 1 argument, not %d", METHOD, *len);
+    callargs(vm, base, *len, state, &args);
+    int n = args_count(vm, &args);
+    Assert(vm, n >= 1, "%s: needs at least 1 argument, not %d", METHOD, n);
+    coarg = scm_args_next(vm, &args);
     AssertVT(vm, isstack(coarg), coarg, "%s: not a coroutine", METHOD);
     costk = stackref(coarg);
-    args = base + 2;
-    nargs = *len - 1;
   }
   if (costk->state != CO_SUSPENDED)
   {
     G(vm)->ac0 = *base = Svoidref;
     return state->istail ? CALL_COMPLEX_RESUME_TAIL : CALL_COMPLEX_RESUME_CC;
   }
-  return coresume(vm, frm, base, costk, args, nargs, fromapply, state->istail);
+  return coresume(vm, frm, base, costk, &args, state->istail);
 }
 
 static CallComplexAct cocallyield(VM* vm, CallFrame** frm, ValueT** procp, int* len, CallAppState* state)
@@ -3063,7 +3040,8 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
           target->complexid == NATIVE_COMPLEX_DYNAMIC_WIND ||
           target->complexid == NATIVE_COMPLEX_CALLCC ||
           target->complexid == NATIVE_COMPLEX_VALUES ||
-          target->complexid == NATIVE_COMPLEX_COROUTINE_YIELD)
+          target->complexid == NATIVE_COMPLEX_COROUTINE_YIELD ||
+          target->complexid == NATIVE_COMPLEX_COROUTINE_RESUME)
       {
         /* These complex handlers consume a flat+tail view via callargs;
            feed it directly so no arglist is materialized. */
