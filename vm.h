@@ -1009,6 +1009,24 @@ struct StkVar {
   ~StkVar();
 };
 
+/* Non-destructive check for an exhausted argument cursor. */
+inline bool scm_args_empty(const ValueTArgs* args)
+{
+  return args->flatn <= 0 && (args->tail == NULL || !ispair(args->tail));
+}
+
+/* Number of arguments in a view: flat prefix plus the tail list length.
+   Non-destructive; the cursor is left untouched. */
+inline int scm_args_count(VM* vm, const ValueTArgs* args)
+{
+  int n = args->flatn;
+  if (args->tail == NULL)
+    return n;
+  int tailn = SCM::thlength(args->tail);
+  Assert(vm, tailn >= 0, "internal error, argument tail is not a proper list");
+  return n + tailn;
+}
+
 #define SEGMENT_SLOTS_SIZE 128
 class StackSegment : public RefObject {
 public:

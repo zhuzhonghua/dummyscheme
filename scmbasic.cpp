@@ -98,41 +98,44 @@ static ValueT scm_stub_cons(VM* vm, ValueT* p1, ValueT* p2)
   return ret;
 }
 
-static ValueT scm_stub_list(VM* vm, ValueT* p)
+static ValueT scm_stub_list(VM* vm, ValueTArgs* args)
 {
-  return p;
-}
-
-static void copylistlast(VM* vm, ValueT* out, ValueT* val, ValueT* rest, const char* METHOD)
-{
-  PAIR_FOR(valp, val)
+  Sgcvar1(vm, out);
+  ValueT* cur = out;
+  *cur = Snullref;
+  ValueT* v;
+  while ((v = scm_args_next(vm, args)) != NULL)
   {
-    AssertVT(vm, ispair(valp), val, "%s: not a proper list", val);
-    setpair(out, SCM::cons(vm, Scar(valp), Snullref));
-    out = Scdr(out);
+    setpair(cur, SCM::cons(vm, v, Snullref));
+    cur = Scdr(cur);
   }
-  *out = rest;
+  return *out;
 }
 
-static void copylistlast(VM* vm, ValueT* out, ValueT* val, const char* METHOD)
-{
-  if (isnull(Scdr(val)))
-  {
-    *out = Scar(val);
-    return;
-  }
-  Sgcvar1(vm, out2);
-  copylistlast(vm, out2, Scdr(val), METHOD);
-  copylistlast(vm, out, Scar(val), out2, METHOD);
-}
-
-static ValueT scm_stub_append(VM* vm, ValueT* p)
+static ValueT scm_stub_append(VM* vm, ValueTArgs* args)
 {
   const static char* METHOD = "append";
-  if (isnull(p)) return Snullref;
   Sgcvar1(vm, out);
-  copylistlast(vm, out, p, METHOD);
-  return out;
+  ValueT* cur = out;
+  ValueT* v = scm_args_next(vm, args);
+  if (v == NULL) return Snullref;
+  for (;;)
+  {
+    ValueT* next = scm_args_next(vm, args);
+    if (next == NULL)
+    {
+      *cur = *v;              /* last argument is shared as the tail */
+      break;
+    }
+    PAIR_FOR(p, v)
+    {
+      AssertVT(vm, ispair(p), v, "%s: not a proper list", v);
+      setpair(cur, SCM::cons(vm, Scar(p), Snullref));
+      cur = Scdr(cur);
+    }
+    v = next;
+  }
+  return *out;
 }
 
 static ValueT scm_stub_reverse(VM* vm, ValueT* p)
@@ -418,16 +421,16 @@ static ValueT scm_stub_coroutine_running(VM* vm)
   return out;
 }
 
-static ValueT scm_stub_error(VM* vm, ValueT* rest)
+static ValueT scm_stub_error(VM* vm, ValueTArgs* args)
 {
   const static char* METHOD = "error";
-  Assert(vm, !isnull(rest), "%s: needs at least 1 argument", METHOD);
+  Assert(vm, !scm_args_empty(args), "%s: needs at least 1 argument", METHOD);
   Lbuffer buf(vm);
   int n = 0;
-  for (ValueT* p = rest; !isnull(p); p = Scdr(p))
+  ValueT* arg;
+  while ((arg = scm_args_next(vm, args)) != NULL)
   {
     if (n > 0) buf.put(' ');
-    ValueT* arg = Scar(p);
     if (isstr(arg))
       buf.put(vtstr(arg), vtstrlen(arg));
     else
@@ -568,8 +571,8 @@ void SCMBasic::init(VM* vm)
     STUB_REG1(cddddr),
 
     RegCProc("cons", scm_stub_cons),
-    RegCProc("list", scm_stub_list, true),
-    RegCProc("append", scm_stub_append, true),
+    RegCProc("list", scm_stub_list),
+    RegCProc("append", scm_stub_append),
     RegCProc("reverse", scm_stub_reverse),
     RegCProc("length", scm_stub_length),
 
@@ -608,7 +611,7 @@ void SCMBasic::init(VM* vm)
     RegCProc("coroutine-status", scm_stub_coroutine_status),
     RegCProc("coroutine-running", scm_stub_coroutine_running),
 
-    RegCProc("error", scm_stub_error, true),
+    RegCProc("error", scm_stub_error),
     RegCProc("pcall", scm_stub_pcall),
     RegCProc("xpcall", scm_stub_xpcall),
 

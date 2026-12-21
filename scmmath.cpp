@@ -1049,15 +1049,16 @@ static ValueT scm_stub_less(VM* vm, ValueT* p1, ValueTArgs* args)
   return Strueref;
 }
 
-static ValueT scm_stub_max(VM* vm, ValueT* p1, ValueT* args)
+static ValueT scm_stub_max(VM* vm, ValueT* p1, ValueTArgs* args)
 {
   static const char* METHOD_NAME = "max";
   AssertArg(vm, isnumber(p1), METHOD_NAME, p1, " not a number");
   ValueT* n = p1;
   Sgcvar2(vm, np, n1p);
-  PAIR_FOR(p, args)
+  ValueT* p;
+  while ((p = scm_args_next(vm, args)) != NULL)
   {
-    ValueT* n1 = Scar(p);
+    ValueT* n1 = p;
     AssertArg(vm, isnumber(n1), METHOD_NAME, n1, " not a number");
     numsynctype(vm, np, n1p, n, n1);
     n = np, n1 = n1p;
@@ -1067,15 +1068,16 @@ static ValueT scm_stub_max(VM* vm, ValueT* p1, ValueT* args)
   return n;
 }
 
-static ValueT scm_stub_min(VM* vm, ValueT* p1, ValueT* args)
+static ValueT scm_stub_min(VM* vm, ValueT* p1, ValueTArgs* args)
 {
   static const char* METHOD_NAME = "min";
   AssertArg(vm, isnumber(p1), METHOD_NAME, p1, " not a number");
   ValueT* n = p1;
   Sgcvar2(vm, np, n1p);
-  PAIR_FOR(p, args)
+  ValueT* p;
+  while ((p = scm_args_next(vm, args)) != NULL)
   {
-    ValueT* n1 = Scar(p);
+    ValueT* n1 = p;
     AssertArg(vm, isnumber(n1), METHOD_NAME, n1, " not a number");
     numsynctype(vm, np, n1p, n, n1);
     n = np, n1 = n1p;
@@ -1240,23 +1242,24 @@ static ValueT scm_stub_divide(VM* vm, ValueT* p1, ValueTArgs* args)
   return out;
 }
 
-static ValueT scm_stub_gcd(VM* vm, ValueT* args)
+static ValueT scm_stub_gcd(VM* vm, ValueTArgs* args)
 {
   static const char* METHOD = "gcd";
   ValueT out;
-  if (isnull(args))
+  ValueT* first = scm_args_next(vm, args);
+  if (first == NULL)
     setnumi(&out, 0);
   else
   {
-    ValueT* n = Scar(args);
+    ValueT* n = first;
     AssertVT(vm, isnumi(n) || isnumbig(n), n, "%s: not a number", METHOD);
-    args = Scdr(args);
     Sgcvar1(vm, outv);
     *outv = n;
     bool hasbig = isnumbig(n);
-    PAIR_FOR(p, args)
+    ValueT* p;
+    while ((p = scm_args_next(vm, args)) != NULL)
     {
-      n = Scar(p);
+      n = p;
       AssertVT(vm, isnumi(n) || isnumbig(n), n, "%s: not a number", METHOD);
       if (isnumbig(n)) hasbig = true;
       if (hasbig)
@@ -1286,24 +1289,24 @@ static ValueT scm_stub_gcd(VM* vm, ValueT* args)
   return out;
 }
 
-static ValueT scm_stub_lcm(VM* vm, ValueT* args)
+static ValueT scm_stub_lcm(VM* vm, ValueTArgs* args)
 {
   Sgcvar6(vm, outv, a, b, prodvt, gv, pv);
   static const char* METHOD = "lcm";
   ValueT out;
-  if (isnull(args))
+  ValueT* first = scm_args_next(vm, args);
+  if (first == NULL)
     setnumi(&out, 1);
   else
   {
-    ValueT* n = Scar(args);
+    ValueT* n = first;
     AssertVT(vm, isnumi(n) || isnumbig(n), n, "%s: not a number", METHOD);
-    args = Scdr(args);
     *outv = *n;
     bool hasbig = isnumbig(n);
-    PAIR_FOR(p, args)
+    ValueT* p;
+    while ((p = scm_args_next(vm, args)) != NULL)
     {
-      AssertVT(vm, ispair(p), p, "%s: not a pair", METHOD);
-      n = Scar(p);
+      n = p;
       AssertVT(vm, isnumi(n) || isnumbig(n), n, "%s: not a number", METHOD);
       if (isnumbig(n)) hasbig = true;
       if (hasbig)
@@ -1998,16 +2001,16 @@ static bool scm_readnum(VM* vm, ReadNumState* state, ValueT* out)
   return scm_readcomplex(vm, state, out);
 }
 
-static ValueT scm_stub_string2number(VM* vm, ValueT* z, ValueT* r)
+static ValueT scm_stub_string2number(VM* vm, ValueT* z, ValueTArgs* args)
 {
   static const char* METHOD = "string->number";
   AssertVT(vm, isstr(z), z, "%s: not a string", METHOD);
   int len = vtstrlen(z);
   if (len <= 0) return Sfalseref;
   int radix = 10;
-  if (!isnull(r))
+  ValueT* ra = scm_args_next(vm, args);
+  if (ra != NULL)
   {
-    ValueT* ra = Scar(r);
     AssertVT(vm, isnumi(ra), ra, "%s: not an integer", METHOD);
     radix = numi(ra);
     AssertVT(vm, radix == 2 || radix == 8 || radix == 10 || radix == 16,
@@ -2100,14 +2103,14 @@ static void scm_real2str(Lbuffer* numbuf, scm_float num)
 }
 #endif
 
-static ValueT scm_stub_number2string(VM* vm, ValueT* z, ValueT* r)
+static ValueT scm_stub_number2string(VM* vm, ValueT* z, ValueTArgs* args)
 {
   static const char* METHOD = "number->string";
   AssertVT(vm, isnumber(z), z, "%s: not a number", METHOD);
   int radix = 10;
-  if (!isnull(r))
+  ValueT* ra = scm_args_next(vm, args);
+  if (ra != NULL)
   {
-    ValueT* ra = Scar(r);
     AssertVT(vm, isnumi(ra), ra, "%s: not an integer", METHOD);
     radix = numi(ra);
     AssertVT(vm, radix == 2 || radix == 8 || radix == 10 || radix == 16,
@@ -2263,12 +2266,13 @@ static ValueT scm_stub_sqrt(VM* vm, ValueT* z)
   return out;
 }
 
-static ValueT scm_stub_atan(VM* vm, ValueT* z, ValueT* y)
+static ValueT scm_stub_atan(VM* vm, ValueT* z, ValueTArgs* args)
 {
   static const char* MATH_NAME = "atan";
   AssertArg(vm, isnumber(z), MATH_NAME, z, "not a number");
+  ValueT* y = scm_args_next(vm, args);
   ValueT out;
-  if (isnull(y))
+  if (y == NULL)
   {
     double dz;
     if (isnumi(z))
@@ -2284,8 +2288,7 @@ static ValueT scm_stub_atan(VM* vm, ValueT* z, ValueT* y)
   }
   else
   {
-    AssertArg(vm, isnull(Scdr(y)), MATH_NAME, y, "too many paramters");
-    y = Scar(y);
+    AssertArg(vm, scm_args_empty(args), MATH_NAME, y, "too many paramters");
     AssertArg(vm, isnumber(y), MATH_NAME, y, "not a number");
 
     double dz;
@@ -2649,7 +2652,7 @@ static ValueT scm_stub_bitwise_not(VM* vm, ValueT* p)
   return out;
 }
 
-static ValueT scm_stub_bitwise_and(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_bitwise_and(VM* vm, ValueT* p, ValueTArgs* args)
 {
   static const char* METHOD = "bitwise-and";
   scm_uint acc = ~(scm_uint)0;   /* identity: all ones */
@@ -2658,16 +2661,15 @@ static ValueT scm_stub_bitwise_and(VM* vm, ValueT* p, ValueT* args)
   {
     AssertArg(vm, isnumi(cur), METHOD, cur, " not an integer");
     acc &= (scm_uint)numi(cur);
-    if (isnull(args)) break;
-    cur = Scar(args);
-    args = Scdr(args);
+    cur = scm_args_next(vm, args);
+    if (cur == NULL) break;
   }
   ValueT out;
   setnumi(&out, (scm_int)acc);
   return out;
 }
 
-static ValueT scm_stub_bitwise_ior(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_bitwise_ior(VM* vm, ValueT* p, ValueTArgs* args)
 {
   static const char* METHOD = "bitwise-ior";
   scm_uint acc = 0;              /* identity: zero */
@@ -2676,16 +2678,15 @@ static ValueT scm_stub_bitwise_ior(VM* vm, ValueT* p, ValueT* args)
   {
     AssertArg(vm, isnumi(cur), METHOD, cur, " not an integer");
     acc |= (scm_uint)numi(cur);
-    if (isnull(args)) break;
-    cur = Scar(args);
-    args = Scdr(args);
+    cur = scm_args_next(vm, args);
+    if (cur == NULL) break;
   }
   ValueT out;
   setnumi(&out, (scm_int)acc);
   return out;
 }
 
-static ValueT scm_stub_bitwise_xor(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_bitwise_xor(VM* vm, ValueT* p, ValueTArgs* args)
 {
   static const char* METHOD = "bitwise-xor";
   scm_uint acc = 0;              /* identity: zero */
@@ -2694,9 +2695,8 @@ static ValueT scm_stub_bitwise_xor(VM* vm, ValueT* p, ValueT* args)
   {
     AssertArg(vm, isnumi(cur), METHOD, cur, " not an integer");
     acc ^= (scm_uint)numi(cur);
-    if (isnull(args)) break;
-    cur = Scar(args);
-    args = Scdr(args);
+    cur = scm_args_next(vm, args);
+    if (cur == NULL) break;
   }
   ValueT out;
   setnumi(&out, (scm_int)acc);
@@ -2849,12 +2849,12 @@ void SCMMath::init(VM* vm)
   const RegCProc mathlib[] = {
     RegCProc("bitwise-not", scm_stub_bitwise_not),
     RegCProc("lognot", scm_stub_bitwise_not),
-    RegCProc("bitwise-and", scm_stub_bitwise_and, true),
-    RegCProc("logand", scm_stub_bitwise_and, true),
-    RegCProc("bitwise-ior", scm_stub_bitwise_ior, true),
-    RegCProc("logior", scm_stub_bitwise_ior, true),
-    RegCProc("bitwise-xor", scm_stub_bitwise_xor, true),
-    RegCProc("logxor", scm_stub_bitwise_xor, true),
+    RegCProc("bitwise-and", scm_stub_bitwise_and),
+    RegCProc("logand", scm_stub_bitwise_and),
+    RegCProc("bitwise-ior", scm_stub_bitwise_ior),
+    RegCProc("logior", scm_stub_bitwise_ior),
+    RegCProc("bitwise-xor", scm_stub_bitwise_xor),
+    RegCProc("logxor", scm_stub_bitwise_xor),
     RegCProc("bitwise-arithmetic-shift", scm_stub_bitwise_arithmetic_shift),
     RegCProc("arithmetic-shift", scm_stub_bitwise_arithmetic_shift),
     RegCProc("ash", scm_stub_bitwise_arithmetic_shift),
@@ -2884,10 +2884,10 @@ void SCMMath::init(VM* vm)
     RegCProc("remainder", scm_stub_remainder),
     RegCProc("modulo", scm_stub_modulo),
     RegCProc("abs", scm_stub_abs),
-    RegCProc("max", scm_stub_max, true),
-    RegCProc("min", scm_stub_min, true),
-    RegCProc("gcd", scm_stub_gcd, true),
-    RegCProc("lcm", scm_stub_lcm, true),
+    RegCProc("max", scm_stub_max),
+    RegCProc("min", scm_stub_min),
+    RegCProc("gcd", scm_stub_gcd),
+    RegCProc("lcm", scm_stub_lcm),
     RegCProc("numerator", scm_stub_numerator),
     RegCProc("denominator", scm_stub_denominator),
 
@@ -2906,7 +2906,7 @@ void SCMMath::init(VM* vm)
     STUB_REG1(tan),
     STUB_REG1(asin),
     STUB_REG1(acos),
-    RegCProc("atan", scm_stub_atan, true),
+    RegCProc("atan", scm_stub_atan),
 
     STUB_REG1(sqrt),
     STUB_REG1(expt),
@@ -2918,8 +2918,8 @@ void SCMMath::init(VM* vm)
     RegCProc("magnitude", scm_stub_magnitude),
     RegCProc("angle", scm_stub_angle),
 
-    RegCProc("number->string", scm_stub_number2string, true),
-    RegCProc("string->number", scm_stub_string2number, true),
+    RegCProc("number->string", scm_stub_number2string),
+    RegCProc("string->number", scm_stub_string2number),
 
     RegCProc("rationalize", scm_stub_rationalize),
 

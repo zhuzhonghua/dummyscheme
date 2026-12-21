@@ -629,10 +629,10 @@ void SCMTable::set(VM* vm, ValueT* ht, ValueT* key, ValueT* val)
   table->set(vm, key, val);
 }
 
-static ValueT scm_stub_make_hash_table(VM* vm, ValueT* args)
+static ValueT scm_stub_make_hash_table(VM* vm, ValueTArgs* args)
 {
   static const char* METHOD = "make-hash-table";
-  Assert(vm, isnull(args), "%s: too many arguments", METHOD);
+  Assert(vm, scm_args_empty(args), "%s: too many arguments", METHOD);
   return SCMTable::maketable(vm);
 }
 
@@ -670,7 +670,7 @@ static ValueT scm_stub_hash_table_next(VM* vm, ValueT* ht, ValueT* kv)
 void SCMTable::init(VM* vm)
 {
   const RegCProc hashes[] = {
-    RegCProc("make-hash-table", scm_stub_make_hash_table, true),
+    RegCProc("make-hash-table", scm_stub_make_hash_table),
     RegCProc("hash-table-ref", scm_stub_hash_table_ref),
     RegCProc("hash-table-exists?", scm_stub_hash_table_exists),
     RegCProc("hash-table-set!", scm_stub_hash_table_set),

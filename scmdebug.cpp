@@ -839,14 +839,14 @@ static ValueT scm_stub_debug_getregistry(VM* vm)
 ** Traceback text of the inspected chain as a Scheme string; the optional
 ** msg is the first line.
 */
-static ValueT scm_stub_debug_traceback(VM* vm, ValueT* rest)
+static ValueT scm_stub_debug_traceback(VM* vm, ValueTArgs* args)
 {
   static const char* METHOD = "debug-traceback";
   Lbuffer buf(vm);
-  if (!isnull(rest))
+  ValueT* p = scm_args_next(vm, args);
+  if (p != NULL)
   {
-    Assert(vm, isnull(Scdr(rest)), "%s: too much arguments", METHOD);
-    ValueT* p = Scar(rest);
+    Assert(vm, scm_args_empty(args), "%s: too much arguments", METHOD);
     AssertArg(vm, isstr(p), METHOD, p, "not a string");
     buf.put(vtstr(p), vtstrlen(p));
     buf.put('\n');
@@ -964,7 +964,7 @@ void SCMDebug::init(VM* vm)
     RegCProc("debug-outervalueid", scm_stub_debug_outervalueid),
     RegCProc("debug-outervaluejoin", scm_stub_debug_outervaluejoin),
     RegCProc("debug-getregistry", scm_stub_debug_getregistry),
-    RegCProc("debug-traceback", scm_stub_debug_traceback, true),
+    RegCProc("debug-traceback", scm_stub_debug_traceback),
     RegCProc("debug", scm_stub_debug),
     RegCProc(NULL, -1)
   };

@@ -3,35 +3,36 @@
 
 namespace Scheme {
 
-static ValueT scm_stub_make_string(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_make_string(VM* vm, ValueT* p, ValueTArgs* args)
 {
   static const char* METHOD = "make-string";
   AssertVT(vm, isnumi(p), p, "%s:not a number", METHOD);
   int n = numi(p);
   StrObj* ptr = NULL;
-  if (isnull(args))
+  ValueT* fill = scm_args_next(vm, args);
+  if (fill == NULL)
     ptr = vm->strintern(n);
   else
   {
-    AssertVT(vm, ischar(Scar(args)), args, "%s: not a char", METHOD);
-    AssertVT(vm, isnull(Scdr(args)), args, "%s: to many arguments", METHOD);
-    ptr = vm->strintern(n, vtchar(Scar(args)));
+    AssertVT(vm, ischar(fill), fill, "%s: not a char", METHOD);
+    AssertVT(vm, scm_args_empty(args), fill, "%s: to many arguments", METHOD);
+    ptr = vm->strintern(n, vtchar(fill));
   }
   ValueT out;
   setstr(&out, ptr);
   return out;
 }
 
-static ValueT scm_stub_string(VM* vm, ValueT* args)
+static ValueT scm_stub_string(VM* vm, ValueTArgs* args)
 {
-  int len = SCM::length(args);
+  int len = scm_args_count(vm, args);
   StrObj* ptr = vm->strintern(len);
   int i = 0;
-  PAIR_FOR(p, args)
+  ValueT* p;
+  while ((p = scm_args_next(vm, args)) != NULL)
   {
-    ValueT* pvt = Scar(p);
-    AssertArg(vm, ischar(pvt), "string", args, "not a char");
-    ptr->str[i++] = vtchar(pvt);
+    AssertArg(vm, ischar(p), "string", p, "not a char");
+    ptr->str[i++] = vtchar(p);
   }
 
   ValueT out;
@@ -97,22 +98,21 @@ static ValueT scm_stub_string_copy(VM* vm, ValueT* p)
   return out;
 }
 
-static ValueT scm_stub_string_append(VM* vm, ValueT* args)
+static ValueT scm_stub_string_append(VM* vm, ValueTArgs* args)
 {
+  ValueTArgs scan = *args;
   int tlen = 0;
-  PAIR_FOR(p, args)
+  ValueT* p;
+  while ((p = scm_args_next(vm, &scan)) != NULL)
   {
-    ValueT* pvt = Scar(p);
-    AssertArg(vm, isstr(pvt), "string-append", pvt, "not a string");
-    StrObj* pvtstr = strref(pvt);
-    tlen += Sslen(pvtstr);
+    AssertArg(vm, isstr(p), "string-append", p, "not a string");
+    tlen += Sslen(strref(p));
   }
   StrObj* pstr = vm->strintern(tlen);
   tlen = 0;
-  PAIR_FOR(p, args)
+  while ((p = scm_args_next(vm, args)) != NULL)
   {
-    ValueT* pvt = Scar(p);
-    StrObj* pvtstr = strref(pvt);
+    StrObj* pvtstr = strref(p);
     int len = Sslen(pvtstr);
     memcpy(&pstr->str[tlen], pvtstr->str, len);
     tlen += len;
@@ -182,11 +182,11 @@ static ValueT scm_stub_string_set(VM* vm, ValueT* p, ValueT* k, ValueT* ch)
 }
 
 #define STUB_STRING_CMP(NAME, NAME_S, OP) static                      \
- ValueT scm_stub_string_##NAME(VM* vm, ValueT* p, ValueT* args) {     \
+ ValueT scm_stub_string_##NAME(VM* vm, ValueT* p, ValueTArgs* args) { \
  AssertArg(vm, isstr(p), #NAME_S, p, "not a string");                 \
  StrObj* pstr = strref(p);                                            \
- PAIR_FOR(pa, args) {                                                 \
-   ValueT* pavt = Scar(pa);                                         \
+ ValueT* pavt;                                                        \
+ while ((pavt = scm_args_next(vm, args)) != NULL) {                   \
    AssertArg(vm, isstr(pavt), #NAME_S, pavt, "not a string");         \
    StrObj* pastr = strref(pavt);                                      \
    int len = Sslen(pstr) < Sslen(pastr) ? Sslen(pstr) : Sslen(pastr); \
@@ -205,11 +205,11 @@ STUB_STRING_CMP(lesseq, string<=?, <=)
 STUB_STRING_CMP(biggereq, string>=?, >=)
 
 #define STUB_STRING_CI_CMP(NAME, NAME_S, OP) static                   \
- ValueT scm_stub_string_ci_##NAME(VM* vm, ValueT* p, ValueT* args) {  \
+ ValueT scm_stub_string_ci_##NAME(VM* vm, ValueT* p, ValueTArgs* args) { \
  AssertArg(vm, isstr(p), #NAME_S, p, "not a string");                 \
  StrObj* pstr = strref(p);                                            \
- PAIR_FOR(pa, args) {                                                 \
-   ValueT* pavt = Scar(pa);                                         \
+ ValueT* pavt;                                                        \
+ while ((pavt = scm_args_next(vm, args)) != NULL) {                   \
    AssertArg(vm, isstr(pavt), #NAME_S, pavt, "not a string");         \
    StrObj* pastr = strref(pavt);                                      \
    int len = Sslen(pstr) < Sslen(pastr) ? Sslen(pstr) : Sslen(pastr); \
@@ -231,14 +231,14 @@ STUB_STRING_CI_CMP(bigger, string-ci>?, >)
 STUB_STRING_CI_CMP(lesseq, string-ci<=?, <=)
 STUB_STRING_CI_CMP(biggereq, string-ci>=?, >=)
 
-static ValueT scm_stub_string_eq(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_string_eq(VM* vm, ValueT* p, ValueTArgs* args)
 {
   AssertArg(vm, isstr(p), "string=?", p, "not a string");
 
   StrObj* pstr = strref(p);
-  PAIR_FOR(pa, args)
+  ValueT* pavt;
+  while ((pavt = scm_args_next(vm, args)) != NULL)
   {
-    ValueT* pavt = Scar(pa);
     AssertArg(vm, isstr(pavt), "string=?", pavt, "not a string");
     StrObj* pastr = strref(pavt);
     if (!pstr->equalp(pastr)) return Sfalseref;
@@ -246,14 +246,14 @@ static ValueT scm_stub_string_eq(VM* vm, ValueT* p, ValueT* args)
   return Strueref;
 }
 
-static ValueT scm_stub_string_ci_eq(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_string_ci_eq(VM* vm, ValueT* p, ValueTArgs* args)
 {
   AssertArg(vm, isstr(p), "string-ci=?", p, "not a string");
 
   StrObj* pstr = strref(p);
-  PAIR_FOR(pa, args)
+  ValueT* pavt;
+  while ((pavt = scm_args_next(vm, args)) != NULL)
   {
-    ValueT* pavt = Scar(pa);
     AssertArg(vm, isstr(pavt), "string-ci=?", pavt, "not a string");
     StrObj* pastr = strref(pavt);
     if (Sslen(pstr) != Sslen(pastr))
@@ -308,11 +308,12 @@ static ValueT scm_stub_int_tochar(VM* vm, ValueT* p)
 }
 
 #define STUB_CHAR_CMP(NAME, NAME_S, OP) static                    \
- ValueT scm_stub_char_##NAME(VM* vm, ValueT* p, ValueT* args){    \
+ ValueT scm_stub_char_##NAME(VM* vm, ValueT* p, ValueTArgs* args){ \
  AssertArg(vm, ischar(p), #NAME_S, p, "not a char");              \
- PAIR_FOR(p1, args){                                              \
-   AssertArg(vm, ischar(Scar(p1)), #NAME_S, p1, "not a char");  \
-   if (!(vtchar(p) OP vtchar(Scar(p1)))) return Sfalseref;      \
+ ValueT* p1;                                                      \
+ while ((p1 = scm_args_next(vm, args)) != NULL) {                 \
+   AssertArg(vm, ischar(p1), #NAME_S, p1, "not a char");          \
+   if (!(vtchar(p) OP vtchar(p1))) return Sfalseref;             \
  }                                                                \
  return Strueref;                                                 \
 }
@@ -324,12 +325,13 @@ STUB_CHAR_CMP(lesseq, char<=?, <=)
 STUB_CHAR_CMP(biggereq, char>=?, >=)
 
 #define STUB_CHAR_CI_CMP(NAME, NAME_S, OP) static                   \
-  ValueT scm_stub_char_ci_##NAME(VM* vm, ValueT* p, ValueT* args){  \
+  ValueT scm_stub_char_ci_##NAME(VM* vm, ValueT* p, ValueTArgs* args){ \
     AssertArg(vm, ischar(p), #NAME_S, p, "not a char");             \
     char cp = tolower(vtchar(p));                                   \
-    PAIR_FOR(p1, args){                                             \
-      AssertArg(vm, ischar(Scar(p1)), #NAME_S, p1, "not a char"); \
-      if (!(cp OP tolower(vtchar(Scar(p1))))) return Sfalseref;   \
+    ValueT* p1;                                                     \
+    while ((p1 = scm_args_next(vm, args)) != NULL) {                \
+      AssertArg(vm, ischar(p1), #NAME_S, p1, "not a char");         \
+      if (!(cp OP tolower(vtchar(p1)))) return Sfalseref;          \
     }                                                               \
     return Strueref;                                                \
   }
@@ -402,7 +404,7 @@ static void padnum(OutputPortStrObj* out, const char* buf, int width, char pad)
   out->writestr(buf, len);
 }
 
-static ValueT scm_stub_format(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_format(VM* vm, ValueT* p, ValueTArgs* args)
 {
   static const char* METHOD = "format";
   AssertArg(vm, isstr(p), METHOD, p, " not a string");
@@ -458,10 +460,9 @@ static ValueT scm_stub_format(VM* vm, ValueT* p, ValueT* args)
     case '&': out->writechar('\n'); break;
     case 'a':
     case 's':
-      if (isnull(args)) Error(vm, "%s: too few arguments", METHOD);
       {
-        ValueT* v = Scar(args);
-        args = Scdr(args);
+        ValueT* v = scm_args_next(vm, args);
+        if (v == NULL) Error(vm, "%s: too few arguments", METHOD);
         if (d == 'a' && isstr(v))
           out->writestr(Ssstr(strref(v)), Sslen(strref(v)));
         else if (d == 'a' && ischar(v))
@@ -473,10 +474,9 @@ static ValueT scm_stub_format(VM* vm, ValueT* p, ValueT* args)
     case 'd':
     case 'x':
     case 'o':
-      if (isnull(args)) Error(vm, "%s: too few arguments", METHOD);
       {
-        ValueT* v = Scar(args);
-        args = Scdr(args);
+        ValueT* v = scm_args_next(vm, args);
+        if (v == NULL) Error(vm, "%s: too few arguments", METHOD);
         AssertArg(vm, isnumi(v), METHOD, v, " ~d/~x/~o: not an integer");
         const char* fmtp = d == 'd' ? "%lld" : (d == 'x' ? "%llx" : "%llo");
         snprintf(buf, sizeof(buf), fmtp, (long long)(scm_uint)numi(v));
@@ -484,10 +484,9 @@ static ValueT scm_stub_format(VM* vm, ValueT* p, ValueT* args)
       }
       break;
     case 'b':
-      if (isnull(args)) Error(vm, "%s: too few arguments", METHOD);
       {
-        ValueT* v = Scar(args);
-        args = Scdr(args);
+        ValueT* v = scm_args_next(vm, args);
+        if (v == NULL) Error(vm, "%s: too few arguments", METHOD);
         AssertArg(vm, isnumi(v), METHOD, v, " ~b: not an integer");
         scm_uint u = (scm_uint)numi(v);
         int pos = 0;
@@ -503,10 +502,9 @@ static ValueT scm_stub_format(VM* vm, ValueT* p, ValueT* args)
       }
       break;
     case 'c':
-      if (isnull(args)) Error(vm, "%s: too few arguments", METHOD);
       {
-        ValueT* v = Scar(args);
-        args = Scdr(args);
+        ValueT* v = scm_args_next(vm, args);
+        if (v == NULL) Error(vm, "%s: too few arguments", METHOD);
         AssertArg(vm, ischar(v), METHOD, v, " ~c: not a char");
         out->writechar(vtchar(v));
       }
@@ -514,10 +512,9 @@ static ValueT scm_stub_format(VM* vm, ValueT* p, ValueT* args)
     case 'f':
     case 'e':
     case 'g':
-      if (isnull(args)) Error(vm, "%s: too few arguments", METHOD);
       {
-        ValueT* v = Scar(args);
-        args = Scdr(args);
+        ValueT* v = scm_args_next(vm, args);
+        if (v == NULL) Error(vm, "%s: too few arguments", METHOD);
         double f;
         if (isnumreal(v))
           f = numreal(v);
@@ -540,7 +537,7 @@ static ValueT scm_stub_format(VM* vm, ValueT* p, ValueT* args)
       Error(vm, "%s: unknown format directive ~%c", METHOD, d);
     }
   }
-  if (!isnull(args))
+  if (!scm_args_empty(args))
     Error(vm, "%s: too many arguments", METHOD);
 
   ValueT res;
@@ -554,12 +551,11 @@ static ValueT scm_stub_format(VM* vm, ValueT* p, ValueT* args)
    flags/width/precision are copied verbatim into the C sub-format (no '*'),
    and a 64-bit length modifier is spliced in before the specifier. */
 
-static ValueT* fmt_nextarg(VM* vm, ValueT*& args, const char* METHOD)
+static ValueT* fmt_nextarg(VM* vm, ValueTArgs* args, const char* METHOD)
 {
-  if (isnull(args))
+  ValueT* v = scm_args_next(vm, args);
+  if (v == NULL)
     Error(vm, "%s: no value for format directive", METHOD);
-  ValueT* v = Scar(args);
-  args = Scdr(args);
   return v;
 }
 
@@ -599,7 +595,7 @@ static void addlenmod(char* subfmt, int* sl, char spec)
   subfmt[*sl] = 0;
 }
 
-static ValueT scm_stub_string_format(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_string_format(VM* vm, ValueT* p, ValueTArgs* args)
 {
   static const char* METHOD = "string-format";
   AssertArg(vm, isstr(p), METHOD, p, " not a string");
@@ -712,7 +708,7 @@ static ValueT scm_stub_string_format(VM* vm, ValueT* p, ValueT* args)
       Error(vm, "%s: invalid conversion '%c'", METHOD, conv);
     }
   }
-  if (!isnull(args))
+  if (!scm_args_empty(args))
     Error(vm, "%s: too many arguments", METHOD);
   ValueT res;
   setstr(&res, G(vm)->strintern(out.buf, out.count));
@@ -827,12 +823,11 @@ static double loaddouble(const char* s, int n, int endian)
   return d;
 }
 
-static ValueT* pack_nextarg(VM* vm, ValueT** args, const char* METHOD)
+static ValueT* pack_nextarg(VM* vm, ValueTArgs* args, const char* METHOD)
 {
-  if (isnull(*args))
+  ValueT* v = scm_args_next(vm, args);
+  if (v == NULL)
     Error(vm, "%s: too few arguments", METHOD);
-  ValueT* v = Scar(*args);
-  *args = Scdr(*args);
   return v;
 }
 
@@ -847,7 +842,7 @@ static int parse_intwidth(const char* s, int* ip, int len, int deflt)
   return n == 0 ? deflt : n;
 }
 
-static ValueT scm_stub_string_pack(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_string_pack(VM* vm, ValueT* p, ValueTArgs* args)
 {
   static const char* METHOD = "string-pack";
   AssertArg(vm, isstr(p), METHOD, p, " not a string");
@@ -881,7 +876,7 @@ static ValueT scm_stub_string_pack(VM* vm, ValueT* p, ValueT* args)
     {
       int n = (c == 'b' || c == 'B') ? 1 : ((c == 'h' || c == 'H') ? 2 : ((c == 'l' || c == 'L') ? 4 : 8));
       bool sgn = (c == 'b' || c == 'h' || c == 'l' || c == 'j');
-      ValueT* v = pack_nextarg(vm, &args, METHOD);
+      ValueT* v = pack_nextarg(vm, args, METHOD);
       AssertArg(vm, isnumi(v), METHOD, v, " not an integer");
       packint(vm, &out, numi(v), n, sgn, endian, METHOD);
       break;
@@ -890,7 +885,7 @@ static ValueT scm_stub_string_pack(VM* vm, ValueT* p, ValueT* args)
     {
       int n = parse_intwidth(fmt->str, &i, fmt->len, 8);
       bool sgn = (c == 'i');
-      ValueT* v = pack_nextarg(vm, &args, METHOD);
+      ValueT* v = pack_nextarg(vm, args, METHOD);
       AssertArg(vm, isnumi(v), METHOD, v, " not an integer");
       packint(vm, &out, numi(v), n, sgn, endian, METHOD);
       break;
@@ -898,7 +893,7 @@ static ValueT scm_stub_string_pack(VM* vm, ValueT* p, ValueT* args)
     case 'f': case 'd': case 'n':
     {
       int n = (c == 'f') ? 4 : 8;
-      ValueT* v = pack_nextarg(vm, &args, METHOD);
+      ValueT* v = pack_nextarg(vm, args, METHOD);
       double f;
       if (isnumreal(v))
         f = numreal(v);
@@ -912,7 +907,7 @@ static ValueT scm_stub_string_pack(VM* vm, ValueT* p, ValueT* args)
     case 's':
     {
       int n = parse_intwidth(fmt->str, &i, fmt->len, 8);
-      ValueT* v = pack_nextarg(vm, &args, METHOD);
+      ValueT* v = pack_nextarg(vm, args, METHOD);
       AssertArg(vm, isstr(v), METHOD, v, " not a string");
       StrObj* ss = strref(v);
       scm_uint len = (scm_uint)Sslen(ss);
@@ -923,7 +918,7 @@ static ValueT scm_stub_string_pack(VM* vm, ValueT* p, ValueT* args)
     }
     case 'z':
     {
-      ValueT* v = pack_nextarg(vm, &args, METHOD);
+      ValueT* v = pack_nextarg(vm, args, METHOD);
       AssertArg(vm, isstr(v), METHOD, v, " not a string");
       StrObj* ss = strref(v);
       out.put(Ssstr(ss), Sslen(ss));
@@ -935,7 +930,7 @@ static ValueT scm_stub_string_pack(VM* vm, ValueT* p, ValueT* args)
       int n = parse_intwidth(fmt->str, &i, fmt->len, 0);
       if (n == 0)
         Error(vm, "%s: c option needs a size", METHOD);
-      ValueT* v = pack_nextarg(vm, &args, METHOD);
+      ValueT* v = pack_nextarg(vm, args, METHOD);
       AssertArg(vm, isstr(v), METHOD, v, " not a string");
       StrObj* ss = strref(v);
       AssertArg(vm, Sslen(ss) >= n, METHOD, v, " string too short for c option");
@@ -946,26 +941,27 @@ static ValueT scm_stub_string_pack(VM* vm, ValueT* p, ValueT* args)
       Error(vm, "%s: invalid format option '%c'", METHOD, c);
     }
   }
-  if (!isnull(args))
+  if (!scm_args_empty(args))
     Error(vm, "%s: too many arguments", METHOD);
   ValueT res;
   setstr(&res, G(vm)->strintern(out.buf, out.count));
   return res;  /* ~Lbuffer() frees the buffer */
 }
 
-static ValueT scm_stub_string_unpack(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_string_unpack(VM* vm, ValueT* p, ValueTArgs* args)
 {
   static const char* METHOD = "string-unpack";
   AssertArg(vm, isstr(p), METHOD, p, " not a string");
   StrObj* fmt = strref(p);
-  AssertArg(vm, !isnull(args) && isstr(Scar(args)), METHOD, args, " not a string");
-  StrObj* s = strref(Scar(args));
+  ValueT* svt = scm_args_next(vm, args);
+  AssertArg(vm, svt != NULL && isstr(svt), METHOD, svt, " not a string");
+  StrObj* s = strref(svt);
   int pos = 0;
-  ValueT* rest = Scdr(args);
-  if (!isnull(rest))
+  ValueT* restv = scm_args_next(vm, args);
+  if (restv != NULL)
   {
-    AssertArg(vm, isnumi(Scar(rest)), METHOD, Scar(rest), " not an integer");
-    pos = numi(Scar(rest));
+    AssertArg(vm, isnumi(restv), METHOD, restv, " not an integer");
+    pos = numi(restv);
   }
   if (pos < 0)
     pos = s->len + pos;  /* negative: from the tail */
@@ -1150,7 +1146,7 @@ static ValueT scm_stub_string_packsize(VM* vm, ValueT* p)
 
 /* string.char / string.byte (bytes as integers, 0-based indexing) */
 
-static ValueT scm_stub_string_char(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_string_char(VM* vm, ValueT* p, ValueTArgs* args)
 {
   static const char* METHOD = "string-char";
   Lbuffer out(vm);
@@ -1161,38 +1157,36 @@ static ValueT scm_stub_string_char(VM* vm, ValueT* p, ValueT* args)
     int b = numi(cur);
     AssertArg(vm, b >= 0 && b <= 255, METHOD, cur, " byte out of range");
     out.put((char)b);
-    if (isnull(args))
+    cur = scm_args_next(vm, args);
+    if (cur == NULL)
       break;
-    cur = Scar(args);
-    args = Scdr(args);
   }
   ValueT res;
   setstr(&res, G(vm)->strintern(out.buf, out.count));
   return res;
 }
 
-static ValueT scm_stub_string_byte(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_string_byte(VM* vm, ValueT* p, ValueTArgs* args)
 {
   static const char* METHOD = "string-byte";
   AssertArg(vm, isstr(p), METHOD, p, " not a string");
   StrObj* s = strref(p);
   int i, j;
-  if (isnull(args))
+  ValueT* ivt = scm_args_next(vm, args);
+  if (ivt == NULL)
     i = j = 0;
   else
   {
-    ValueT* ivt = Scar(args);
     AssertArg(vm, isnumi(ivt), METHOD, ivt, " not an integer");
-    args = Scdr(args);
     i = numi(ivt);
-    if (isnull(args))
+    ValueT* jvt = scm_args_next(vm, args);
+    if (jvt == NULL)
       j = i;
     else
     {
-      ValueT* jvt = Scar(args);
       AssertArg(vm, isnumi(jvt), METHOD, jvt, " not an integer");
       j = numi(jvt);
-      Assert(vm, isnull(Scdr(args)), METHOD, " too many arguments");
+      Assert(vm, scm_args_empty(args), METHOD, " too many arguments");
     }
   }
   if (i < 0)
@@ -1215,17 +1209,17 @@ static ValueT scm_stub_string_byte(VM* vm, ValueT* p, ValueT* args)
 void SCMStr::init(VM* vm)
 {
   const RegCProc strlib[] = {
-    RegCProc("format", scm_stub_format, true),
-    RegCProc("string-format", scm_stub_string_format, true),
-    RegCProc("string-pack", scm_stub_string_pack, true),
-    RegCProc("string-unpack", scm_stub_string_unpack, true),
+    RegCProc("format", scm_stub_format),
+    RegCProc("string-format", scm_stub_string_format),
+    RegCProc("string-pack", scm_stub_string_pack),
+    RegCProc("string-unpack", scm_stub_string_unpack),
     RegCProc("string-packsize", scm_stub_string_packsize),
-    RegCProc("string-char", scm_stub_string_char, true),
-    RegCProc("string-byte", scm_stub_string_byte, true),
-    RegCProc("make-string", scm_stub_make_string, true),
-    RegCProc("string", scm_stub_string, true),
+    RegCProc("string-char", scm_stub_string_char),
+    RegCProc("string-byte", scm_stub_string_byte),
+    RegCProc("make-string", scm_stub_make_string),
+    RegCProc("string", scm_stub_string),
     RegCProc("substring", scm_stub_substring),
-    RegCProc("string-append", scm_stub_string_append, true),
+    RegCProc("string-append", scm_stub_string_append),
     RegCProc("string-copy", scm_stub_string_copy),
     RegCProc("string-fill!", scm_stub_string_fill),
     RegCProc("string-length", scm_stub_string_len),
@@ -1234,17 +1228,17 @@ void SCMStr::init(VM* vm)
     RegCProc("string->list", scm_stub_string_2list),
     RegCProc("list->string", scm_stub_list_2string),
 
-    RegCProc("string=?", scm_stub_string_eq, true),
-    RegCProc("string<?", scm_stub_string_less, true),
-    RegCProc("string>?", scm_stub_string_bigger, true),
-    RegCProc("string<=?", scm_stub_string_lesseq, true),
-    RegCProc("string>=?", scm_stub_string_biggereq, true),
+    RegCProc("string=?", scm_stub_string_eq),
+    RegCProc("string<?", scm_stub_string_less),
+    RegCProc("string>?", scm_stub_string_bigger),
+    RegCProc("string<=?", scm_stub_string_lesseq),
+    RegCProc("string>=?", scm_stub_string_biggereq),
 
-    RegCProc("string-ci=?", scm_stub_string_ci_eq, true),
-    RegCProc("string-ci<?", scm_stub_string_ci_less, true),
-    RegCProc("string-ci>?", scm_stub_string_ci_bigger, true),
-    RegCProc("string-ci<=?", scm_stub_string_ci_lesseq, true),
-    RegCProc("string-ci>=?", scm_stub_string_ci_biggereq, true),
+    RegCProc("string-ci=?", scm_stub_string_ci_eq),
+    RegCProc("string-ci<?", scm_stub_string_ci_less),
+    RegCProc("string-ci>?", scm_stub_string_ci_bigger),
+    RegCProc("string-ci<=?", scm_stub_string_ci_lesseq),
+    RegCProc("string-ci>=?", scm_stub_string_ci_biggereq),
 
     RegCProc("char-upcase", scm_stub_char_upcase),
     RegCProc("char-downcase", scm_stub_char_downcase),
@@ -1252,17 +1246,17 @@ void SCMStr::init(VM* vm)
     RegCProc("char->integer", scm_stub_char_toint),
     RegCProc("integer->char", scm_stub_int_tochar),
 
-    RegCProc("char=?", scm_stub_char_eq, true),
-    RegCProc("char<?", scm_stub_char_less, true),
-    RegCProc("char>?", scm_stub_char_bigger, true),
-    RegCProc("char<=?", scm_stub_char_lesseq, true),
-    RegCProc("char>=?", scm_stub_char_biggereq, true),
+    RegCProc("char=?", scm_stub_char_eq),
+    RegCProc("char<?", scm_stub_char_less),
+    RegCProc("char>?", scm_stub_char_bigger),
+    RegCProc("char<=?", scm_stub_char_lesseq),
+    RegCProc("char>=?", scm_stub_char_biggereq),
 
-    RegCProc("char-ci=?", scm_stub_char_ci_eq, true),
-    RegCProc("char-ci<?", scm_stub_char_ci_less, true),
-    RegCProc("char-ci>?", scm_stub_char_ci_bigger, true),
-    RegCProc("char-ci<=?", scm_stub_char_ci_lesseq, true),
-    RegCProc("char-ci>=?", scm_stub_char_ci_biggereq, true),
+    RegCProc("char-ci=?", scm_stub_char_ci_eq),
+    RegCProc("char-ci<?", scm_stub_char_ci_less),
+    RegCProc("char-ci>?", scm_stub_char_ci_bigger),
+    RegCProc("char-ci<=?", scm_stub_char_ci_lesseq),
+    RegCProc("char-ci>=?", scm_stub_char_ci_biggereq),
 
     RegCProc("char-alphabetic?", scm_stub_char_alphabeticq),
     RegCProc("char-numeric?", scm_stub_char_numericq),

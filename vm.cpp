@@ -2113,17 +2113,6 @@ static void args_init(ValueTArgs* args, ValueT* flat, int flatn, ValueT* tail)
   args->tail = tail;
 }
 
-/* Number of arguments in a view: flat prefix plus the tail list length. */
-static int args_count(VM* vm, const ValueTArgs* args)
-{
-  int n = args->flatn;
-  if (args->tail == NULL)
-    return n;
-  int tailn = SCM::thlength(args->tail);
-  Assert(vm, tailn >= 0, "internal error, argument tail is not a proper list");
-  return n + tailn;
-}
-
 /* Argument view for a complex native: the apply/recall view if one was
    installed, otherwise the plain call-site slots (base+1 .. base+len). */
 static void callargs(VM* vm, ValueT* base, int len, CallAppState* state,
@@ -2158,7 +2147,7 @@ static ValueT args_packrest(VM* vm, ValueTArgs* args)
 /* View form of packvals: 0 values -> null, 1 -> bare value, >=2 -> ValuesObj. */
 static ValueT args_packvalues(VM* vm, ValueTArgs* args)
 {
-  int n = args_count(vm, args);
+  int n = scm_args_count(vm, args);
   if (n == 0)
     return Snullref;
   if (n == 1)
@@ -2302,7 +2291,7 @@ static void checkcallcc(VM* vm, CallFrame** frm, ValueT** procp, int* olen, Call
   ValueT* base = *procp;
   ValueTArgs args;
   callargs(vm, base, len, callstate, &args);
-  int argn = args_count(vm, &args);
+  int argn = scm_args_count(vm, &args);
   Assert(vm, argn == 1, "%s: needs only 1 argument", METHOD);
   ValueT* cc = scm_args_next(vm, &args);
   bool argrest = false;
@@ -2376,7 +2365,7 @@ static void callwithfile(VM* vm, ValueT* base, int len, CallFileInfo* info, cons
 
   ValueTArgs args;
   callargs(vm, base, len, callstate, &args);
-  int argn = args_count(vm, &args);
+  int argn = scm_args_count(vm, &args);
   Assert(vm, argn == 2, "%s: needs 2 arguments, not %d", METHOD, argn);
   ValueT* file = scm_args_next(vm, &args);
   ValueT* proc = scm_args_next(vm, &args);
@@ -2491,7 +2480,7 @@ static bool callforce(VM* vm, CallFrame* frm, ValueT* base, int* olen, CallAppSt
 
   ValueTArgs args;
   callargs(vm, base, len, state, &args);
-  int argn = args_count(vm, &args);
+  int argn = scm_args_count(vm, &args);
   Assert(vm, argn == 1, "%s: needs 1 arguments, not %d", METHOD, argn);
   ValueT* proc = scm_args_next(vm, &args);
   *olen = 0;
@@ -2544,7 +2533,7 @@ static void calldynamicwind(VM* vm, CallFrame* frm, ValueT* base, int* olen, Cal
 
   ValueTArgs args;
   callargs(vm, base, len, state, &args);
-  int argn = args_count(vm, &args);
+  int argn = scm_args_count(vm, &args);
   Assert(vm, argn == 3, "%s: needs 3 arguments, not %d", METHOD, argn);
   ValueT* before = scm_args_next(vm, &args);
   ValueT* body = scm_args_next(vm, &args);
@@ -2748,7 +2737,7 @@ static void coresume_run(VM* vm, VM* costk, CallFrame* target)
 
 static void placefirstargs(VM* vm, CallFrame* C0, LambdaPtr lambda, ValueTArgs* args)
 {
-    int n = args_count(vm, args);
+    int n = scm_args_count(vm, args);
     if (lambda->argrest)
       Assert(vm, n >= lambda->argnum - 1, "coroutine: arity mismatch, provide %d need at least %d", n, lambda->argnum - 1);
     else
@@ -2820,7 +2809,7 @@ static CallComplexAct cocallresume(VM* vm, CallFrame** frm, ValueT** procp, int*
   VM* costk = NULL;
   ValueTArgs args;
   callargs(vm, base, *len, state, &args);
-  int n = args_count(vm, &args);
+  int n = scm_args_count(vm, &args);
   Assert(vm, n >= 1, "%s: needs at least 1 argument, not %d", METHOD, n);
   coarg = scm_args_next(vm, &args);
   AssertVT(vm, isstack(coarg), coarg, "%s: not a coroutine", METHOD);
@@ -2848,7 +2837,7 @@ static CallComplexAct cocallyield(VM* vm, CallFrame** frm, ValueT** procp, int* 
    call-site slots and recalled views. */
 static void applychecktail(VM* vm, ValueT* base, int len, CallAppState* state)
 {
-  int n = state->argvready ? args_count(vm, &state->argv) : len;
+  int n = state->argvready ? scm_args_count(vm, &state->argv) : len;
   Assert(vm, n >= 2, "apply: arity mismatch, provide %d need at least 2", n);
   ValueT* lastarg;
   if (!state->argvready)
@@ -2915,7 +2904,7 @@ static CallComplexAct applyview(VM* vm, ValueT** procp, int* len, CallAppState* 
 {
   ValueTArgs v;
   callargs(vm, *procp, *len, state, &v);
-  int n = args_count(vm, &v);
+  int n = scm_args_count(vm, &v);
   ValueT target = *scm_args_next(vm, &v);   /* first arg = procedure */
   if (isnativeproc(&target) && nativeprocref(&target)->complexid == NATIVE_COMPLEX_VALUES2LIST)
   {
@@ -3715,11 +3704,9 @@ static void constvalinit(VM* vm)
    metatable, __index is pointed at the global environment so the standard
    bindings stay visible.  Without `env` the datum is compiled in genv.  Errors
    propagate as they do from any other call. */
-static ValueT scm_stub_eval(VM* vm, ValueT* rest)
+static ValueT scm_stub_eval(VM* vm, ValueTArgs* args)
 {
   static const char* METHOD = "eval";
-  int n = SCM::length(vm, rest, METHOD);
-  Assert(vm, n == 1 || n == 2, "%s: expected 1 or 2 arguments", METHOD);
 
   /* The closure runs in a fresh frame chain (invokecall builds one from NULL),
      so park the caller's frames and dynamic-wind chain first and let the
@@ -3727,11 +3714,14 @@ static ValueT scm_stub_eval(VM* vm, ValueT* rest)
      error context after the call returns. */
   ReserveStack _reservestk_(vm);
   Sgcvar2(vm, expr, fn);
-  *expr = *Scar(rest);
+  ValueT* first = scm_args_next(vm, args);
+  Assert(vm, first != NULL, "%s: expected 1 or 2 arguments", METHOD);
+  *expr = *first;
   ValueT* env = NULL;
-  if (n == 2)
+  if (!scm_args_empty(args))
   {
-    env = Scar(Scdr(rest));
+    env = scm_args_next(vm, args);
+    Assert(vm, scm_args_empty(args), "%s: expected 1 or 2 arguments", METHOD);
     AssertArg(vm, ishashtable(env), METHOD, env, "not an environment (hash-table)");
     /* The global table has no metatable of its own to point at, and one that
        points at itself would recurse: a copy of it given as a value is still
@@ -3791,7 +3781,7 @@ void GlobalVM::init()
   regComplex("coroutine-yield", NATIVE_COMPLEX_COROUTINE_YIELD);
 
   const RegCProc evalprocs[] = {
-    RegCProc("eval", scm_stub_eval, true),
+    RegCProc("eval", scm_stub_eval),
     RegCProc("interaction-environment", scm_stub_interaction_environment),
     RegCProc(NULL, -1)
   };

@@ -3,23 +3,23 @@
 
 namespace Scheme {
 
-static OutputPortObj* getoportrest(VM* vm, ValueT* args, const char* METHOD)
+static OutputPortObj* getoportrest(VM* vm, ValueTArgs* args, const char* METHOD)
 {
-  if (isnull(args))
+  ValueT* ovt = scm_args_next(vm, args);
+  if (ovt == NULL)
     return NULL;
-  ValueT* ovt = Scar(args);
   AssertVT(vm, isoport(ovt), ovt, "%s: not a output-port", METHOD);
-  Assert(vm, isnull(Scdr(args)), "%s: too much arguments", METHOD);
+  Assert(vm, scm_args_empty(args), "%s: too much arguments", METHOD);
   return oportref(ovt);
 }
 
-static InputPortObj* getiportrest(VM* vm, ValueT* args, const char* METHOD)
+static InputPortObj* getiportrest(VM* vm, ValueTArgs* args, const char* METHOD)
 {
-  if (isnull(args))
+  ValueT* ivt = scm_args_next(vm, args);
+  if (ivt == NULL)
     return NULL;
-  ValueT* ivt = Scar(args);
   AssertVT(vm, isiport(ivt), ivt, "%s: not a input-port", METHOD);
-  Assert(vm, isnull(Scdr(args)), "%s: too much arguments", METHOD);
+  Assert(vm, scm_args_empty(args), "%s: too much arguments", METHOD);
   return iportref(ivt);
 }
 
@@ -53,7 +53,7 @@ static ValueT scm_stub_current_oport(VM* vm)
   return ret;
 }
 
-static ValueT scm_stub_write(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_write(VM* vm, ValueT* p, ValueTArgs* args)
 {
   const static char* METHOD = "write";
   OutputPortObj* oport = getoportrest(vm, args, METHOD);
@@ -64,7 +64,7 @@ static ValueT scm_stub_write(VM* vm, ValueT* p, ValueT* args)
   return Svoidref;
 }
 
-static ValueT scm_stub_newline(VM* vm, ValueT* args)
+static ValueT scm_stub_newline(VM* vm, ValueTArgs* args)
 {
   const static char* METHOD = "newline";
   OutputPortObj* oport = getoportrest(vm, args, METHOD);
@@ -75,7 +75,7 @@ static ValueT scm_stub_newline(VM* vm, ValueT* args)
   return Svoidref;
 }
 
-static ValueT scm_stub_display(VM* vm, ValueT* p, ValueT* args)
+static ValueT scm_stub_display(VM* vm, ValueT* p, ValueTArgs* args)
 {
   const static char* METHOD = "display";
   OutputPortObj* oport = getoportrest(vm, args, METHOD);
@@ -401,7 +401,7 @@ static ValueT scm_stub_close_output_port(VM* vm, ValueT* vt)
   return Svoidref;
 }
 
-static ValueT scm_stub_flush_output_port(VM* vm, ValueT* args)
+static ValueT scm_stub_flush_output_port(VM* vm, ValueTArgs* args)
 {
   const static char* METHOD = "flush-output-port";
   OutputPortObj* oport = getoportrest(vm, args, METHOD);
@@ -412,7 +412,7 @@ static ValueT scm_stub_flush_output_port(VM* vm, ValueT* args)
   return Svoidref;
 }
 
-static ValueT scm_stub_peek_char(VM* vm, ValueT* args)
+static ValueT scm_stub_peek_char(VM* vm, ValueTArgs* args)
 {
   const static char* METHOD = "peek-char";
   InputPortObj* iport = getiportrest(vm, args, METHOD);
@@ -426,7 +426,7 @@ static ValueT scm_stub_peek_char(VM* vm, ValueT* args)
   return ret;
 }
 
-static ValueT scm_stub_read_char(VM* vm, ValueT* args)
+static ValueT scm_stub_read_char(VM* vm, ValueTArgs* args)
 {
   const static char* METHOD = "read-char";
   InputPortObj* iport = getiportrest(vm, args, METHOD);
@@ -466,7 +466,7 @@ static bool scm_input_ready(FILE* file)
 }
 #endif
 
-static ValueT scm_stub_char_readyp(VM* vm, ValueT* args)
+static ValueT scm_stub_char_readyp(VM* vm, ValueTArgs* args)
 {
   const static char* METHOD = "char-ready?";
   InputPortObj* iport = getiportrest(vm, args, METHOD);
@@ -487,7 +487,7 @@ static ValueT scm_stub_char_readyp(VM* vm, ValueT* args)
   return Sfalseref;
 }
 
-static ValueT scm_stub_write_char(VM* vm, ValueT* cvt, ValueT* args)
+static ValueT scm_stub_write_char(VM* vm, ValueT* cvt, ValueTArgs* args)
 {
   const static char* METHOD = "write-char";
   AssertVT(vm, ischar(cvt), cvt, "%s: not a char", METHOD);
@@ -535,7 +535,7 @@ static ValueT scm_stub_get_output_string(VM* vm, ValueT* port)
   return ret;
 }
 
-static ValueT scm_stub_read(VM* vm, ValueT* args)
+static ValueT scm_stub_read(VM* vm, ValueTArgs* args)
 {
   const static char* METHOD = "read";
   InputPortObj* iport = getiportrest(vm, args, METHOD);
@@ -556,9 +556,9 @@ void SCMPort::init(VM* vm)
     RegCProc("require-clear!", scm_stub_require_clear),
     RegCProc("require-path", scm_stub_require_path),
     RegCProc("require-path!", scm_stub_require_path_set),
-    RegCProc("display", scm_stub_display, true),
-    RegCProc("write", scm_stub_write, true),
-    RegCProc("newline", scm_stub_newline, true),
+    RegCProc("display", scm_stub_display),
+    RegCProc("write", scm_stub_write),
+    RegCProc("newline", scm_stub_newline),
     RegCProc("port?", scm_stub_portp),
     RegCProc("input-port?", scm_stub_iportp),
     RegCProc("output-port?", scm_stub_oportp),
@@ -571,14 +571,14 @@ void SCMPort::init(VM* vm)
     RegCProc("get-output-string", scm_stub_get_output_string),
     RegCProc("close-input-port", scm_stub_close_input_port),
     RegCProc("close-output-port", scm_stub_close_output_port),
-    RegCProc("peek-char", scm_stub_peek_char, true),
-    RegCProc("read-char", scm_stub_read_char, true),
-    RegCProc("char-ready?", scm_stub_char_readyp, true),
-    RegCProc("write-char", scm_stub_write_char, true),
+    RegCProc("peek-char", scm_stub_peek_char),
+    RegCProc("read-char", scm_stub_read_char),
+    RegCProc("char-ready?", scm_stub_char_readyp),
+    RegCProc("write-char", scm_stub_write_char),
     RegCProc("eof-object?", scm_stub_eof_objp),
-    RegCProc("read", scm_stub_read, true),
-    RegCProc("flush-output-port", scm_stub_flush_output_port, true),
-    RegCProc("flush-output", scm_stub_flush_output_port, true),
+    RegCProc("read", scm_stub_read),
+    RegCProc("flush-output-port", scm_stub_flush_output_port),
+    RegCProc("flush-output", scm_stub_flush_output_port),
     RegCProc(NULL, -1)
   };
   regcfunc(vm, port);

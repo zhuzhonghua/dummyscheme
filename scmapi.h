@@ -6,21 +6,23 @@
 //   · Strict typing: no implicit conversion. 2.0 is NOT treated as 2.
 //   · No type enum exposed; integers/floats use vm.h's scm_int/scm_float,
 //     chars use scm_char (= uchar).
-//   · Rest parameters reuse the pair list VM already packs — no array.
+//   · Rest parameters are read through a ValueTArgs cursor — no array and no
+//     pair list packed for the stub.
 //   · Errors print only "expected <type>, got <value>".
 //   · Registration reuses the existing mechanism: RegCProc[] + regcfunc.
 //
 //
 // ── 1. Function signatures ─────────────────────────────
 //   fixed N args: static ValueT fn(VM* vm, ValueT* p1, ..., ValueT* pN);
-//   rest:         static ValueT fn(VM* vm, ValueT* rest);
-//                 static ValueT fn(VM* vm, ValueT* p1, ValueT* rest);
-//                 (rest IS the pair list VM packed; just traverse it)
+//   rest:         static ValueT fn(VM* vm, ValueTArgs* args);
+//                 static ValueT fn(VM* vm, ValueT* p1, ValueTArgs* args);
+//                 (read remaining args with scm_args_next; no pair list is
+//                  packed for the stub)
 //
 // ── 2. Registration (same as builtin libs, no new macros) ─
 //   static const RegCProc myext[] = {
 //     RegCProc("my-add", scm_stub_my_add),        // CProc2 → fixed 2 args
-//     RegCProc("my-sum", scm_stub_my_sum, true),  // true   → rest (pair list)
+//     RegCProc("my-sum", scm_stub_my_sum),        // CProcVar0 → cursor rest
 //     RegCProc(NULL, -1)
 //   };
 //   scm_register_lib(vm, myext);   // bulk-register; arity inferred from the fn type
