@@ -2828,6 +2828,18 @@ static CallComplexAct cocallyield(VM* vm, CallFrame** frm, ValueT** procp, int* 
   return coyield(vm, frm, *procp, &args, state->istail);
 }
 
+/* Normalize an apply call site into the flat+tail argument view.  The proc
+   slot stays put; the following caller slots become the flat prefix and the
+   final slot (a proper list) becomes the tail.  No consing, no slot moves. */
+static void applyviewinit(VM* vm, ValueT* base, int len, CallAppState* state)
+{
+  Assert(vm, len >= 2, "apply: arity mismatch, provide %d need at least 2", len);
+  ValueT* L = base + len;
+  AssertVT(vm, SCM::listp(L), L, "apply: contract violation list?");
+  args_init(&state->argv, base + 1, len - 1, L);
+  state->argvready = true;
+}
+
 /* apply always requires its final argument to be a list.  The flat+tail view
    only moves the arguments around (proc in slot 0, the rest in the view); the
    final argument stays the one to splice, so this single check covers both
