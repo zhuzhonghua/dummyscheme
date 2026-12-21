@@ -2843,6 +2843,8 @@ static void applyflatpeel(VM* vm, CallFrame* frm, ValueT** procp, int* lenp, Cal
 
   int restn = scm_args_count(vm, argv);
   Assert(vm, restn >= 1, "internal error, apply peel without tail");
+  if (*procp + restn > frm->seg->end())
+    Error(vm, "apply: stack segment overflow");
 
   ValueT* dst = *procp + 1;
   ValueT* newtail = NULL;
