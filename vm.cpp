@@ -2224,45 +2224,36 @@ static ValueT* singlevalue(VM* vm, ValueT* value, const char* who)
   return value;
 }
 
-/* Turn the tail of an apply view into the actual argument suffix of the
-   target call.  `src` holds a proper list of `n` apply arguments whose last
-   element must itself be a list L; the result placed in `*dst` is the list
-   of the first n-1 elements followed by the elements of L (reusing L when
-   n == 1). */
-static void applyprefixtail(VM* vm, ValueT* src, int n, ValueT* dst)
+/* After applyview removes the target, args holds the remaining apply
+   arguments: flat prefix plus tail list.  Its final element L must be a
+   proper list; replace L with L's elements as the new tail.  When the tail
+   list is empty, L is the last flat argument instead. */
+static void applyprefixtail(VM* vm, ValueTArgs* args)
 {
-  Assert(vm, n >= 1, "internal error, empty apply tail");
-  ValueT* lastp = src;
-  for (int i = 0; i < n - 1; i++)
+  if (!ispair(args->tail))
   {
-    Assert(vm, ispair(lastp), "internal error, apply tail too short");
-    lastp = Scdr(lastp);
-  }
-  Assert(vm, ispair(lastp), "internal error, apply tail too short");
-  ValueT* Lcell = Scar(lastp);
-  AssertVT(vm, SCM::listp(Lcell), Lcell, "apply: contract violation list?");
-  if (n == 1)
-  {
-    *dst = *Lcell;
+    Assert(vm, args->flatn >= 1, "internal error, empty apply tail");
+    args->flatn--;
+    args->tail = args->flat + args->flatn;
+    AssertVT(vm, SCM::listp(args->tail), args->tail, "apply: contract violation list?");
     return;
   }
+
   Sgcvar2(vm, rev, result);
   *rev = Snullref;
-  ValueT* p = src;
-  for (int i = 0; i < n - 1; i++)
+  ValueT* p = args->tail;
+  while (ispair(Scdr(p)))
   {
-    Assert(vm, ispair(p), "internal error, apply tail too short");
     setpair(rev, SCM::cons(vm, Scar(p), rev));
     p = Scdr(p);
   }
-  *result = *Lcell;
-  p = rev;
-  while (ispair(p))
-  {
+  Assert(vm, isnull(Scdr(p)), "internal error, apply tail not a list");
+  ValueT* last = Scar(p);
+  AssertVT(vm, SCM::listp(last), last, "apply: contract violation list?");
+  *result = *last;
+  for (p = rev; ispair(p); p = Scdr(p))
     setpair(result, SCM::cons(vm, Scar(p), result));
-    p = Scdr(p);
-  }
-  *dst = *result;
+  *args->tail = *result;
 }
 
 static CallFrame* cowfrm(VM* vm, CallFrame* src)
@@ -2882,7 +2873,7 @@ static void applyshape(ValueT* base, int len, int fixedn, CallAppState* state)
    caller then recalls); false means fall through to the general applyview. */
 static bool applyfastview(ValueT** procp, int* len, CallAppState* state)
 {
-  if (*len < 2)
+  if (state->argvready || *len < 2)
     return false;
   ValueT* target = *procp + 1;
   NativeProcObj* np = isnativeproc(target) ? nativeprocref(target) : NULL;
@@ -2919,8 +2910,8 @@ static CallComplexAct applyview(VM* vm, ValueT** procp, int* len, CallAppState* 
      slot for cdr(B) and keeps B whole as the tail. */
   if (v.tail != NULL)
   {
-    applyprefixtail(vm, v.tail, n - 1 - v.flatn, v.tail);
-    args_init(&state->argv, v.flat, v.flatn, v.tail);
+    applyprefixtail(vm, &v);
+    state->argv = v;
     state->argvready = true;
   }
   else
