@@ -2168,6 +2168,7 @@
 ;; recalled apply view with a non-empty tail must not re-enter the call-site fast path.
 (check 'view-tail-nested (apply apply + '(1 (2 3))) 6)
 (check 'view-tail-nested-prefix (apply apply + 1 2 '(3 (4 5))) 15)
+(check 'view-tail-nested-multi (apply apply + '(1 2 (3 4))) 10)
 
 ;; applyview view branch: A itself is apply, so the tail is consumed in place.
 (check 'view-v-list (apply apply (list apply (list list '(1 2)))) '(1 2))

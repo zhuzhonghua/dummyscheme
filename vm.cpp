@@ -2239,21 +2239,21 @@ static void applyprefixtail(VM* vm, ValueTArgs* args)
     return;
   }
 
-  Sgcvar2(vm, rev, result);
-  *rev = Snullref;
+  Sgcvar1(vm, out);
+  ValueT* cur = out;
+  setnull(cur);
   ValueT* p = args->tail;
   while (ispair(Scdr(p)))
   {
-    setpair(rev, SCM::cons(vm, Scar(p), rev));
+    setpair(cur, SCM::cons(vm, Scar(p), Snullref));
+    cur = Scdr(cur);
     p = Scdr(p);
   }
   Assert(vm, isnull(Scdr(p)), "internal error, apply tail not a list");
   ValueT* last = Scar(p);
   AssertVT(vm, SCM::listp(last), last, "apply: contract violation list?");
-  *result = *last;
-  for (p = rev; ispair(p); p = Scdr(p))
-    setpair(result, SCM::cons(vm, Scar(p), result));
-  *args->tail = *result;
+  *cur = *last;
+  *args->tail = *out;
 }
 
 static CallFrame* cowfrm(VM* vm, CallFrame* src)
@@ -2272,6 +2272,12 @@ static CallFrame* cowfrm(VM* vm, CallFrame* src)
       *(nbase + i) = *(src->base + i);
   }
   return dst;
+}
+
+static bool framereserve(VM* vm, CallFrame** frmp, int slots,
+                         ValueT** refs, int nrefs)
+{
+  return false;
 }
 
 static void checkcallcc(VM* vm, CallFrame** frm, ValueT** procp, int* olen, CallAppState* callstate)
