@@ -3011,10 +3011,7 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   NativeProcObj* nproc = nativeprocref(*procp);
   switch(nproc->complexid) {
   case NATIVE_COMPLEX_APPLY: {
-    applychecktail(vm, *procp, *len, state);
-    if (applyfastview(procp, len, state))
-      return CALL_COMPLEX_RECALL;
-    return applyview(vm, procp, len, state);
+    return applynormalize(vm, *frm, procp, len, state);
   }
   case NATIVE_COMPLEX_CALLCC: {
     checkcallcc(vm, frm, procp, len, state);
