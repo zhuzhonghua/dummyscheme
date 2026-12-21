@@ -2840,6 +2840,48 @@ static void applyviewinit(VM* vm, ValueT* base, int len, CallAppState* state)
   state->argvready = true;
 }
 
+/* Peel one apply layer.  argv describes the current apply call as flat+tail;
+   its first argument g becomes the new proc, the rest is reshaped into a new
+   flat+tail view where flat holds proc+1.. and tail is the last rest element.
+   Rest is consumed once, left to right: the last element becomes the new tail
+   and the others are materialized into consecutive slots from proc+1.  Their
+   sources are old flat slots (shifted left one) or the heap tail list, so
+   writing left to right never clobbers a not-yet-read source.  No cons. */
+static void applyflatpeel(VM* vm, CallFrame* frm, ValueT** procp, int* lenp, CallAppState* state)
+{
+  ValueTArgs* argv = &state->argv;
+
+  /* g = first argument; consuming it leaves argv as the rest. */
+  ValueT* g = scm_args_next(vm, argv);
+  Assert(vm, g != NULL, "internal error, empty apply peel");
+  int restn = scm_args_count(vm, argv);
+  Assert(vm, restn >= 1, "internal error, apply peel without tail");
+  **procp = *g;
+
+  /* Consume rest once: materialize the first restn-1 elements into proc+1..,
+     keep the last one as the new tail. */
+  ValueT* dst = *procp + 1;
+  ValueT* newtail = NULL;
+  for (int i = 0; i < restn; i++)
+  {
+    ValueT* v = scm_args_next(vm, argv);
+    if (i == restn - 1)
+      newtail = v;
+    else
+      *dst++ = *v;
+  }
+  Assert(vm, newtail != NULL, "internal error, apply peel empty rest");
+  AssertVT(vm, SCM::listp(newtail), newtail, "apply: contract violation list?");
+
+  /* Publish top once, after all new slots are initialized. */
+  if (frm->top < dst)
+    frm->top = dst;
+
+  args_init(argv, *procp + 1, restn - 1, newtail);
+  state->argvready = true;
+  *lenp = restn - 1;
+}
+
 /* apply always requires its final argument to be a list.  The flat+tail view
    only moves the arguments around (proc in slot 0, the rest in the view); the
    final argument stays the one to splice, so this single check covers both
