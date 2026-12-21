@@ -2828,9 +2828,6 @@ static CallComplexAct cocallyield(VM* vm, CallFrame** frm, ValueT** procp, int* 
   return coyield(vm, frm, *procp, &args, state->istail);
 }
 
-/* Normalize an apply call site into the flat+tail argument view.  The proc
-   slot stays put; the following caller slots become the flat prefix and the
-   final slot (a proper list) becomes the tail.  No consing, no slot moves. */
 static void applyviewinit(VM* vm, ValueT* base, int len, CallAppState* state)
 {
   Assert(vm, len >= 2, "apply: arity mismatch, provide %d need at least 2", len);
@@ -2840,26 +2837,13 @@ static void applyviewinit(VM* vm, ValueT* base, int len, CallAppState* state)
   state->argvready = true;
 }
 
-/* Peel one apply layer.  argv describes the current apply call as flat+tail;
-   its first argument g becomes the new proc, the rest is reshaped into a new
-   flat+tail view where flat holds proc+1.. and tail is the last rest element.
-   Rest is consumed once, left to right: the last element becomes the new tail
-   and the others are materialized into consecutive slots from proc+1.  Their
-   sources are old flat slots (shifted left one) or the heap tail list, so
-   writing left to right never clobbers a not-yet-read source.  No cons. */
 static void applyflatpeel(VM* vm, CallFrame* frm, ValueT** procp, int* lenp, CallAppState* state)
 {
   ValueTArgs* argv = &state->argv;
 
-  /* g = first argument; consuming it leaves argv as the rest. */
-  ValueT* g = scm_args_next(vm, argv);
-  Assert(vm, g != NULL, "internal error, empty apply peel");
   int restn = scm_args_count(vm, argv);
   Assert(vm, restn >= 1, "internal error, apply peel without tail");
-  **procp = *g;
 
-  /* Consume rest once: materialize the first restn-1 elements into proc+1..,
-     keep the last one as the new tail. */
   ValueT* dst = *procp + 1;
   ValueT* newtail = NULL;
   for (int i = 0; i < restn; i++)
@@ -2873,13 +2857,52 @@ static void applyflatpeel(VM* vm, CallFrame* frm, ValueT** procp, int* lenp, Cal
   Assert(vm, newtail != NULL, "internal error, apply peel empty rest");
   AssertVT(vm, SCM::listp(newtail), newtail, "apply: contract violation list?");
 
-  /* Publish top once, after all new slots are initialized. */
   if (frm->top < dst)
     frm->top = dst;
 
   args_init(argv, *procp + 1, restn - 1, newtail);
   state->argvready = true;
   *lenp = restn - 1;
+}
+
+static CallComplexAct applynormalize(VM* vm, CallFrame* frm, ValueT** procp, int* lenp, CallAppState* state)
+{
+  if (!state->argvready)
+    applyviewinit(vm, *procp, *lenp, state);
+  ValueTArgs* argv = &state->argv;
+
+  ValueT* g = scm_args_next(vm, argv);
+  Assert(vm, g != NULL, "internal error, empty apply view");
+  if (isnativeproc(g) && nativeprocref(g)->complexid == NATIVE_COMPLEX_APPLY)
+  {
+    **procp = *g;
+    applyflatpeel(vm, frm, procp, lenp, state);
+    return CALL_COMPLEX_RECALL;
+  }
+
+  if (isnativeproc(g) && nativeprocref(g)->complexid == NATIVE_COMPLEX_VALUES2LIST)
+  {
+    Error(vm, "%values->list: cannot be applied");
+    return CALL_COMPLEX_NONE;
+  }
+  **procp = *g;
+
+  NativeProcObj* np = isnativeproc(g) ? nativeprocref(g) : NULL;
+  int fixedn = (np && np->argrest && !np->iscomplex()) ? np->argnum - 1 : 0;
+  int argn = scm_args_count(vm, argv);
+  if (fixedn > 0)
+    Assert(vm, argn >= fixedn,
+           "%s: arity mismatch, provide %d need at least %d",
+           Ssstr(np->var), argn, fixedn);
+
+  ValueT* dst = *procp + 1;
+  for (int i = 0; i < fixedn; i++)
+    *dst++ = *scm_args_next(vm, argv);
+
+  if (frm->top < dst)
+    frm->top = dst;
+  state->argvready = true;
+  return CALL_COMPLEX_RECALL;
 }
 
 /* apply always requires its final argument to be a list.  The flat+tail view
