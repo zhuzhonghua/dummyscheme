@@ -1402,18 +1402,14 @@ protected:
  }while(0)
 
 #define REGCPROC(CTYPE, n, cp)                                          \
-  RegCProc(const char* na, CTYPE f, bool rest):                         \
-    name(na),complexid(-1),argnum(n),argrest(rest),argcursor(false) {   \
-      cf. cp = f;                                                       \
-    }                                                                   \
   RegCProc(const char* na, CTYPE f):                                    \
-    name(na),complexid(-1),argnum(n),argrest(false),argcursor(false) {  \
+    name(na),complexid(-1),argnum(n),argrest(false) {                 \
       cf. cp = f;                                                       \
     }
 
 #define REGCPROV(CTYPE, n, cv)                                         \
   RegCProc(const char* na, CTYPE f):                                   \
-    name(na),complexid(-1),argnum((n)+1),argrest(true),argcursor(true) {\
+    name(na),complexid(-1),argnum((n)+1),argrest(true) {             \
       cf. cv = f;                                                      \
     }
 
@@ -1425,14 +1421,13 @@ struct RegCProc {
   CProc cf;
   int argnum;
   bool argrest;
-  bool argcursor;
 
   RegCProc(const char* na, int i):
-    name(na),complexid(i),argnum(0),argrest(false),argcursor(false) {
+    name(na),complexid(i),argnum(0),argrest(false) {
       cf.cp0 = NULL;
     }
   RegCProc(const char* na, CProc0 f):
-    name(na),complexid(-1),argnum(0),argrest(false),argcursor(false) {
+    name(na),complexid(-1),argnum(0),argrest(false) {
       cf.cp0 = f;
     }
 
@@ -1519,8 +1514,7 @@ public:
 
   void regcproc(RegCProc regc);
   void regComplex(const char* name, int id);
-  void regNative(const char* name, CProc f, int n, bool rest,
-      bool cursor);
+  void regNative(const char* name, CProc f, int n, bool rest);
 public:
   void getuniquesym(SymPtr sym, ValueT* out);
   int uniquen;
@@ -1854,12 +1848,11 @@ struct HygieneSymObj : public RefObject {
 };
 
 struct NativeProcObj : public RefObject {
-  NativeProcObj(SymPtr s, CProc f, int n, bool rest, bool cursor):
-    var(s), cf(f), complexid(-1), argnum(n), argrest(rest),
-    argcursor(cursor) {}
+  NativeProcObj(SymPtr s, CProc f, int n, bool rest):
+    var(s), cf(f), complexid(-1), argnum(n), argrest(rest) {}
 
   NativeProcObj(SymPtr s, int i):
-    var(s), complexid(i), argnum(-1), argrest(false), argcursor(false) {
+    var(s), complexid(i), argnum(-1), argrest(false) {
       cf.cp0 = NULL;
     }
 
@@ -1872,7 +1865,6 @@ struct NativeProcObj : public RefObject {
   CProc cf;
   int argnum;
   bool argrest;
-  bool argcursor;
 
   int complexid;
 };

@@ -1762,7 +1762,7 @@ void VM::checkgc()
 static ValueT scmcallcproc(VM* vm, NativeProcObj* np, ValueT* args,
     ValueTArgs* cursor)
 {
-  if (np->argcursor)
+  if (np->argrest)
   {
     ValueTArgs empty;
     if (cursor == NULL)
@@ -2887,10 +2887,10 @@ static bool applyfastview(ValueT** procp, int* len, CallAppState* state)
   ValueT* target = *procp + 1;
   NativeProcObj* np = isnativeproc(target) ? nativeprocref(target) : NULL;
   int fixedn = 0;
-  if (np && np->argcursor && !np->iscomplex())
+  if (np && np->argrest && !np->iscomplex())
     fixedn = np->argnum - 1;
   else if (!(isclosure(target) ||
-             (np && !np->argcursor &&
+             (np && !np->argrest &&
               np->complexid != NATIVE_COMPLEX_APPLY &&
               np->complexid != NATIVE_COMPLEX_VALUES2LIST)))
     return false;
@@ -3002,7 +3002,7 @@ static CallNativeAct callnativeproc(VM* vm, CallFrame* frm, ValueT* proc, int le
 {
   NativeProcObj* nproc = nativeprocref(proc);
   ValueTArgs cursor;
-  bool usecursor = nproc->argcursor;
+  bool usecursor = nproc->argrest;
   if (state->argvready)
   {
     ValueTArgs view = state->argv;
@@ -3631,8 +3631,7 @@ void GlobalVM::makeseed()
   Debug(Print("vm make seed %d time %d\n", seed, h));
 }
 
-void GlobalVM::regNative(const char* name, CProc f, int argn, bool rest,
-    bool cursor)
+void GlobalVM::regNative(const char* name, CProc f, int argn, bool rest)
 {
   VM* vm = mainstk();
   ValueT symvt;
@@ -3640,7 +3639,7 @@ void GlobalVM::regNative(const char* name, CProc f, int argn, bool rest,
   ValueT* existing = getgenv()->get(&symvt);
   Assert(this, !existing, "key already exists %s", name);
   Sgcvar1(this, cf);
-  setnativeproc(cf, Sr5(vm, NativeProcObj, sym, f, argn, rest, cursor));
+  setnativeproc(cf, Sr4(vm, NativeProcObj, sym, f, argn, rest));
   getgenv()->set(vm, &symvt, cf);
   DebugReg(Print("register global native proc %s[hash %d]\n", name, sym->hash));
 }
@@ -3662,7 +3661,7 @@ void GlobalVM::regComplex(const char* name, int id)
 void GlobalVM::regcproc(RegCProc reg)
 {
   if (reg.complexid < 0)
-    regNative(reg.name, reg.cf, reg.argnum, reg.argrest, reg.argcursor);
+    regNative(reg.name, reg.cf, reg.argnum, reg.argrest);
   else
     regComplex(reg.name, reg.complexid);
 }

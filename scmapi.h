@@ -208,8 +208,8 @@ SCM_API long scm_gc_live_bytes(VM* vm);
 // Registers a library of host functions.  funcs is a
 // NULL-terminated RegCProc array (last entry RegCProc(NULL, -1)) in exactly
 // the style the builtin libraries use (see SCMMath::init): the RegCProc
-// constructor infers the arity from the function type, and the `true` rest
-// flag marks variadic functions.  Used by the nginx module to provide
+// constructor infers the arity from the function type; a ValueTArgs* tail
+// parameter marks a variadic (cursor) function.  Used by the nginx module to provide
 // `ngx-say`: the scheme code calls it to hand strings to nginx, which
 // writes them into its own output chain -- the host never touches the VM's
 // IO streams.
@@ -218,8 +218,8 @@ SCM_API void scm_register_lib(VM* vm, const RegCProc* funcs);
 // Creates a native C procedure value WITHOUT binding it into genv (unlike
 // scm_register_lib, which defines a global for each entry).  `def` is built
 // exactly like a registration entry: the RegCProc constructor infers the
-// arity from the function type, the `true` rest flag marks variadic
-// functions, and the name is used only for debugging/display.  Plain C
+// arity from the function type, a ValueTArgs* tail parameter marks a
+// variadic (cursor) function, and the name is used only for debugging/display.  Plain C
 // function entries only.  Typical use is metatable callbacks that must not
 // be reachable as script globals.  The returned value is unrooted: store it
 // into a root (an Sgcvar slot or a reachable table) before the next

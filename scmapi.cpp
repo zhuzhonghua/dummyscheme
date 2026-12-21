@@ -598,8 +598,8 @@ ValueT scm_make_native_proc(VM* vm, const RegCProc& def)
   ValueT nmsym;
   SymPtr sym = G(vm)->getintern()->internsym(def.name, &nmsym);
   ValueT v;
-  setnativeproc(&v, Sr5(vm, NativeProcObj, sym, def.cf, def.argnum,
-      def.argrest, def.argcursor));
+  setnativeproc(&v, Sr4(vm, NativeProcObj, sym, def.cf, def.argnum,
+      def.argrest));
   return v;
 }
 
