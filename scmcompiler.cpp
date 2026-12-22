@@ -1349,7 +1349,7 @@ bool PatnTmpl::trymatchrepeat1(ValueT* expr, ValueT* tomatch, int depth, MatchSt
 static int annotateexprlen(VM* vm, ValueT* expr)
 {
   int n = 0;
-  AssertVT(vm, !isnull(expr), expr, "internal error, null");
+  CheckArg(vm, !isnull(expr), "annotateexprlen", expr, "internal error, null");
   ValueT* tp = annotatevt(expr);
   while (ispair(tp))
   {

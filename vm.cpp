@@ -1367,7 +1367,7 @@ int SCM::length(VM* vm, ValueT* a, const char* prompt)
   int len = 0;
   PAIR_FOR(p, a)
   {
-    CheckCond(vm, ispair(p), prompt?prompt:"not a pair");
+    CheckArg(vm, ispair(p), prompt ? prompt : "length", p, "not a pair");
     len++;
   }
   return len;
