@@ -2151,8 +2151,8 @@ static ValueT scm_stub_number2string(VM* vm, ValueT* z, ValueTArgs* args)
 static ValueT scm_stub_make_polar(VM* vm, ValueT* x, ValueT* y)
 {
   static const char* METHOD_NAME = "make-polar";
-  AssertArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
-  AssertArg(vm, isnumber(y), METHOD_NAME, y, "not a number");
+  CheckArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
+  CheckArg(vm, isnumber(y), METHOD_NAME, y, "not a number");
 
   scm_float xr = 0, yr = 0;
   if (!SCMMath::toreal(x, &xr))
@@ -2171,7 +2171,7 @@ static ValueT scm_stub_make_polar(VM* vm, ValueT* x, ValueT* y)
 static ValueT scm_stub_magnitude(VM* vm, ValueT* x)
 {
   static const char* METHOD_NAME = "magnitude";
-  AssertArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
+  CheckArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
   ValueT out;
   if (isnumcomplex(x))
   {
@@ -2187,7 +2187,7 @@ static ValueT scm_stub_magnitude(VM* vm, ValueT* x)
 static ValueT scm_stub_angle(VM* vm, ValueT* x)
 {
   static const char* METHOD_NAME = "angle";
-  AssertArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
+  CheckArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
   ValueT out;
   if (isnumcomplex(x))
   {
@@ -2203,7 +2203,7 @@ static ValueT scm_stub_angle(VM* vm, ValueT* x)
 static ValueT scm_stub_imag_part(VM* vm, ValueT* x)
 {
   static const char* METHOD_NAME = "imag-part";
-  AssertArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
+  CheckArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
   ValueT out;
   if (isnumcomplex(x))
     setnumreal(&out, numcompleximag(x));
@@ -2216,7 +2216,7 @@ static ValueT scm_stub_imag_part(VM* vm, ValueT* x)
 static ValueT scm_stub_real_part(VM* vm, ValueT* x)
 {
   static const char* METHOD_NAME = "real-part";
-  AssertArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
+  CheckArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
   ValueT out;
   if (isnumcomplex(x))
     setnumreal(&out, numcomplexreal(x));
@@ -2228,8 +2228,8 @@ static ValueT scm_stub_real_part(VM* vm, ValueT* x)
 static ValueT scm_stub_make_rectangular(VM* vm, ValueT* x, ValueT* y)
 {
   static const char* METHOD_NAME = "make-rectangular";
-  AssertArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
-  AssertArg(vm, isnumber(y), METHOD_NAME, y, "not a number");
+  CheckArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
+  CheckArg(vm, isnumber(y), METHOD_NAME, y, "not a number");
 
   double xr = 0, yr = 0;
   if (!SCMMath::toreal(x, &xr))
@@ -2245,7 +2245,7 @@ static ValueT scm_stub_make_rectangular(VM* vm, ValueT* x, ValueT* y)
 static ValueT scm_stub_sqrt(VM* vm, ValueT* z)
 {
   static const char* METHOD_NAME = "sqrt";
-  AssertArg(vm, isnumber(z), METHOD_NAME, z, "not a number");
+  CheckArg(vm, isnumber(z), METHOD_NAME, z, "not a number");
   ValueT out;
   if (isnumi(z))
   {
@@ -2267,7 +2267,7 @@ static ValueT scm_stub_sqrt(VM* vm, ValueT* z)
 static ValueT scm_stub_atan(VM* vm, ValueT* z, ValueTArgs* args)
 {
   static const char* MATH_NAME = "atan";
-  AssertArg(vm, isnumber(z), MATH_NAME, z, "not a number");
+  CheckArg(vm, isnumber(z), MATH_NAME, z, "not a number");
   ValueT* y = scm_args_next(vm, args);
   ValueT out;
   if (y == NULL)
@@ -2286,8 +2286,8 @@ static ValueT scm_stub_atan(VM* vm, ValueT* z, ValueTArgs* args)
   }
   else
   {
-    AssertArg(vm, scm_args_empty(args), MATH_NAME, y, "too many paramters");
-    AssertArg(vm, isnumber(y), MATH_NAME, y, "not a number");
+    CheckArg(vm, scm_args_empty(args), MATH_NAME, y, "too many paramters");
+    CheckArg(vm, isnumber(y), MATH_NAME, y, "not a number");
 
     double dz;
     if (isnumi(z))
