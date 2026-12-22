@@ -143,7 +143,7 @@ static ValueT scm_stub_reverse(VM* vm, ValueT* p)
   Sgcvar1(vm, rlist);
   PAIR_FOR(pp, p)
   {
-    AssertArg(vm, ispair(pp), "reverse", p, "not a list");
+    CheckArg(vm, ispair(pp), "reverse", p, "not a list");
     setpair(rlist, SCM::cons(vm, Scar(pp), rlist));
   }
   return rlist;
@@ -296,31 +296,31 @@ static ValueT scm_stub_length(VM* vm, ValueT* p)
 
 static ValueT scm_stub_list_ref(VM* vm, ValueT* p1, ValueT* p2)
 {
-  AssertArg(vm, isnumi(p2), "list-ref", p2, "not a number");
+  CheckArg(vm, isnumi(p2), "list-ref", p2, "not a number");
   int k = numi(p2);
-  AssertArg(vm, k >= 0, "list-ref", p2, "number must be non-negative");
+  CheckArg(vm, k >= 0, "list-ref", p2, "number must be non-negative");
 
   ValueT* p = p1;
   while (k-- > 0)
   {
-    AssertArg(vm, ispair(p1), "list-ref", p, "not a pair");
+    CheckArg(vm, ispair(p1), "list-ref", p, "not a pair");
     p1 = Scdr(p1);
   }
 
-  AssertArg(vm, ispair(p1), "list-ref", p, "not a pair");
+  CheckArg(vm, ispair(p1), "list-ref", p, "not a pair");
   return Scar(p1);
 }
 
 static ValueT scm_stub_list_tail(VM* vm, ValueT* p1, ValueT* p2)
 {
-  AssertArg(vm, isnumi(p2), "list-tail", p2, "not a number");
+  CheckArg(vm, isnumi(p2), "list-tail", p2, "not a number");
   int k = numi(p2);
-  AssertArg(vm, k >= 0, "list-tail", p2, "number must be non-negative");
+  CheckArg(vm, k >= 0, "list-tail", p2, "number must be non-negative");
 
   ValueT* p = p1;
   while (k-- > 0)
   {
-    AssertArg(vm, ispair(p1), "list-tail", p, "not a pair");
+    CheckArg(vm, ispair(p1), "list-tail", p, "not a pair");
     p1 = Scdr(p1);
   }
 
@@ -329,7 +329,7 @@ static ValueT scm_stub_list_tail(VM* vm, ValueT* p1, ValueT* p2)
 
 static ValueT scm_stub_symbol2string(VM* vm, ValueT* sym)
 {
-  AssertArg(vm, issym(sym), "symbol->string", sym, "not a symbol");
+  CheckArg(vm, issym(sym), "symbol->string", sym, "not a symbol");
   ValueT out;
   setstr(&out, symref(sym));
   strref(&out)->setimmutable();
@@ -338,7 +338,7 @@ static ValueT scm_stub_symbol2string(VM* vm, ValueT* sym)
 
 static ValueT scm_stub_string2symbol(VM* vm, ValueT* p)
 {
-  AssertArg(vm, isstr(p), "string->symbol", p, "not a string");
+  CheckArg(vm, isstr(p), "string->symbol", p, "not a string");
   StrPtr sp = strref(p);
   ValueT out;
   setsym(&out, Intern(vm)->intern(sp->str, sp->len));
@@ -347,7 +347,7 @@ static ValueT scm_stub_string2symbol(VM* vm, ValueT* p)
 
 static ValueT scm_stub_vector2list(VM* vm, ValueT* vec)
 {
-  AssertArg(vm, isarray(vec), "vector->list", vec, "not a vector");
+  CheckArg(vm, isarray(vec), "vector->list", vec, "not a vector");
 
   Sgcvar1(vm, out);
   SCM::vector2cons(vm, out, arrayref(vec));
@@ -357,7 +357,7 @@ static ValueT scm_stub_vector2list(VM* vm, ValueT* vec)
 
 static ValueT scm_stub_list2vector(VM* vm, ValueT* lst)
 {
-  AssertArg(vm, SCM::listp(lst), "list->vector", lst, "not a list");
+  CheckArg(vm, SCM::listp(lst), "list->vector", lst, "not a list");
 
   Sgcvar1(vm, out);
   SCM::list2vector(vm, lst, out);
@@ -389,7 +389,7 @@ static void cocreate(VM* vm, VM* costk, ValueT* body)
 
 static ValueT scm_stub_coroutine_create(VM* vm, ValueT* body)
 {
-  AssertArg(vm, isclosure(body), "coroutine-create", body, "not a closure");
+  CheckArg(vm, isclosure(body), "coroutine-create", body, "not a closure");
   Sgcvar2(vm, out, costkvt);
   VM* costk = Sr1(vm, VM, G(vm));
   SCMDebug::inheritHook(vm, costk);
@@ -404,7 +404,7 @@ static ValueT scm_stub_coroutine_create(VM* vm, ValueT* body)
 
 static ValueT scm_stub_coroutine_status(VM* vm, ValueT* co)
 {
-  AssertArg(vm, isstack(co), "coroutine-status", co, "not a coroutine");
+  CheckArg(vm, isstack(co), "coroutine-status", co, "not a coroutine");
   const char* name = SCM::costatename(vm, stackref(co));
   ValueT out;
   setsym(&out, vm->getintern()->internsym(name));
@@ -451,7 +451,7 @@ static ValueT scm_stub_error(VM* vm, ValueTArgs* args)
 static ValueT scm_stub_pcall(VM* vm, ValueT* thunk)
 {
   const static char* METHOD = "pcall";
-  AssertArg(vm, isclosure(thunk), METHOD, thunk, "not a closure");
+  CheckArg(vm, isclosure(thunk), METHOD, thunk, "not a closure");
   Assert(vm, closureref(thunk)->lambda->argnum == (closureref(thunk)->lambda->argrest ? 1 : 0),
          "%s: thunk must take no arguments", METHOD);
   ReserveStack _reservestk_(vm);
@@ -472,8 +472,8 @@ static ValueT scm_stub_pcall(VM* vm, ValueT* thunk)
 static ValueT scm_stub_xpcall(VM* vm, ValueT* thunk, ValueT* handler)
 {
   const static char* METHOD = "xpcall";
-  AssertArg(vm, isclosure(thunk), METHOD, thunk, "not a closure");
-  AssertArg(vm, isclosure(handler), METHOD, handler, "not a closure");
+  CheckArg(vm, isclosure(thunk), METHOD, thunk, "not a closure");
+  CheckArg(vm, isclosure(handler), METHOD, handler, "not a closure");
   Assert(vm, closureref(thunk)->lambda->argnum == (closureref(thunk)->lambda->argrest ? 1 : 0),
          "%s: thunk must take no arguments", METHOD);
   Assert(vm, closureref(handler)->lambda->argnum == (closureref(handler)->lambda->argrest ? 2 : 1),
