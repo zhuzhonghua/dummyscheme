@@ -1252,7 +1252,7 @@ static ValueT scm_stub_gcd(VM* vm, ValueTArgs* args)
   else
   {
     ValueT* n = first;
-    AssertVT(vm, isnumi(n) || isnumbig(n), n, "%s: not a number", METHOD);
+    CheckArg(vm, isnumi(n) || isnumbig(n), METHOD, n, "not a number");
     Sgcvar1(vm, outv);
     *outv = n;
     bool hasbig = isnumbig(n);
@@ -1260,7 +1260,7 @@ static ValueT scm_stub_gcd(VM* vm, ValueTArgs* args)
     while ((p = scm_args_next(vm, args)) != NULL)
     {
       n = p;
-      AssertVT(vm, isnumi(n) || isnumbig(n), n, "%s: not a number", METHOD);
+      CheckArg(vm, isnumi(n) || isnumbig(n), METHOD, n, "not a number");
       if (isnumbig(n)) hasbig = true;
       if (hasbig)
       {
@@ -1300,14 +1300,14 @@ static ValueT scm_stub_lcm(VM* vm, ValueTArgs* args)
   else
   {
     ValueT* n = first;
-    AssertVT(vm, isnumi(n) || isnumbig(n), n, "%s: not a number", METHOD);
+    CheckArg(vm, isnumi(n) || isnumbig(n), METHOD, n, "not a number");
     *outv = *n;
     bool hasbig = isnumbig(n);
     ValueT* p;
     while ((p = scm_args_next(vm, args)) != NULL)
     {
       n = p;
-      AssertVT(vm, isnumi(n) || isnumbig(n), n, "%s: not a number", METHOD);
+      CheckArg(vm, isnumi(n) || isnumbig(n), METHOD, n, "not a number");
       if (isnumbig(n)) hasbig = true;
       if (hasbig)
       {
@@ -1330,8 +1330,7 @@ static ValueT scm_stub_lcm(VM* vm, ValueTArgs* args)
 
 static ValueT scm_stub_positivep(VM* vm, ValueT* p)
 {
-  static const char* METHOD_NAME = "positive?";
-  AssertArg(vm, isnumber(p), METHOD_NAME, p, " not a number");
+  CheckArg(vm, isnumber(p), "positive?", p, "not a number");
   ValueT p2;
   setnumi(&p2, 0);
   Sgcvar2(vm, np, np2);
@@ -1341,23 +1340,22 @@ static ValueT scm_stub_positivep(VM* vm, ValueT* p)
 
 static ValueT scm_stub_exactp(VM* vm, ValueT* p)
 {
-  static const char* METHOD_NAME = "exact?";
-  AssertArg(vm, isnumber(p), METHOD_NAME, p, " not a number");
+  CheckArg(vm, isnumber(p), "exact?", p, "not a number");
   return frombool(SCMMath::exactp(p));
 }
 
 static ValueT scm_stub_rationalize(VM* vm, ValueT* x, ValueT* y)
 {
   static const char* METHOD_NAME = "rationalize";
-  AssertArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
-  AssertArg(vm, isnumber(y), METHOD_NAME, y, "not a number");
+  CheckArg(vm, isnumber(x), METHOD_NAME, x, "not a number");
+  CheckArg(vm, isnumber(y), METHOD_NAME, y, "not a number");
   scm_float xr = 0;
   if (!SCMMath::toreal(x, &xr))
     ErrorVT(vm, x, "%s: unsupported num", METHOD_NAME);
   scm_float tol = 0;
   if (!SCMMath::toreal(y, &tol))
     ErrorVT(vm, y, "%s: unsupported num", METHOD_NAME);
-  AssertVT(vm, tol >= 0, y, "%s: tolerance must be positive", METHOD_NAME);
+  CheckArg(vm, tol >= 0, METHOD_NAME, y, "tolerance must be positive");
 
   scm_int sign = xr < 0 ? -1 : 1;
   xr = std::abs(xr);
@@ -1416,8 +1414,8 @@ static NumBigObj* bigfromuint(VM* vm, scm_uint v, char sign)
 static ValueT scm_stub_expt(VM* vm, ValueT* z1, ValueT* z2)
 {
   static const char* METHOD = "expt";
-  AssertVT(vm, isnumber(z1), z1, "%s: not a number", METHOD);
-  AssertVT(vm, isnumber(z2), z2, "%s: not a number", METHOD);
+  CheckArg(vm, isnumber(z1), METHOD, z1, "not a number");
+  CheckArg(vm, isnumber(z2), METHOD, z2, "not a number");
 
   // Integer exponentiation: integer base, non-negative integer exponent
   if ((isnumi(z1) || isnumbig(z1)) && isnumi(z2))
