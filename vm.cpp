@@ -3326,6 +3326,27 @@ void VM::execute(CallFrame* frm)
   }
 }
 
+#if !defined(SCM_USE_JUMPTABLE)
+#if defined(__GNUC__)
+#define SCM_USE_JUMPTABLE 1
+#else
+#define SCM_USE_JUMPTABLE 0
+#endif
+#endif
+
+#define vmfetch() do {                                   \
+    if (pc < 0)                                          \
+      return;                                            \
+    frm->setpc(pc);                                      \
+    if (vm->debug.mask & (SCM_MASKLINE | SCM_MASKCOUNT)) \
+      SCMDebug::traceexec(vm, frm, pc);                  \
+    i = lambda->fetchi(pc);                              \
+  } while (0)
+
+#define vmdispatch(o) switch(o)
+#define vmcase(l) case l:
+#define vmbreak() do { pcnext(); break; } while (0)
+
 void VM::execute0(CallFrame* frm)
 {
   VM* vm = this;
@@ -3334,72 +3355,67 @@ void VM::execute0(CallFrame* frm)
   LambdaPtr lambda = call->lambda;
   int pc = frm->getpc();
   Instruction i;
-  int op = 0, icode;
+  int icode;
   if (pc == PC_RET)               /* tail resume：TAILCALLAPP */
     goto retlab;
  loop:
-  if (pc < 0)
-    return;
-  frm->setpc(pc);
-  if (vm->debug.mask & (SCM_MASKLINE | SCM_MASKCOUNT))
-    SCMDebug::traceexec(vm, frm, pc);
-  i = lambda->fetchi(pc);
+  vmfetch();
   //checkgc();
   icode = GET_OP(i);
-  switch(icode) {
-  case OP_CONSEXT: {
+  vmdispatch(icode) {
+  vmcase(OP_CONSEXT) {
     int A, B, C; getcode_cons2(i, A, B, C);
     setpair(stkvt(A), SCM::cons(this, stkvt(B), stkvt(C)));
-    break;
+    vmbreak();
   }
-  case OP_CONS: {
+  vmcase(OP_CONS) {
     int A; getcode_cons(i, A);
     setpair(stkvt(A), SCM::cons(this, stkvt(A), stkvt(A+1)));
-    break;
+    vmbreak();
   }
-  case OP_LIST: {
+  vmcase(OP_LIST) {
     int A; getcode_list(i, A);
     setpair(stkvt(A), SCM::list(this, stkvt(A)));
-    break;
+    vmbreak();
   }
-  case OP_LISTK: {
+  vmcase(OP_LISTK) {
     int A, B; getcode_listk(i, A, B);
     setpair(stkvt(A), SCM::list(this, G(vm)->kconst[B], stkvt(A)));
-    break;
+    vmbreak();
   }
-  case OP_LIST2VEC: {
+  vmcase(OP_LIST2VEC) {
     int A; getcode_list2vec(i, A);
     Sgcvar1(this, out);
     SCM::list2vector(this, stkvt(A), out);
     arrayref(out)->setimmutable();
     *stkvt(A) = out;
-    break;
+    vmbreak();
   }
-  case OP_APPEND0: {
+  vmcase(OP_APPEND0) {
     int A; getcode_append0(i, A);
     SCM::append(this, stkvt(A), Snullref);
-    break;
+    vmbreak();
   }
-  case OP_APPEND: {
+  vmcase(OP_APPEND) {
     int A; getcode_append(i, A);
     SCM::append(this, stkvt(A), stkvt(A+1));
-    break;
+    vmbreak();
   }
-  case OP_APPENDEXT: {
+  vmcase(OP_APPENDEXT) {
     int A, B, C; getcode_append2(i, A, B, C);
     SCM::append(this, stkvt(B), stkvt(C));
     *stkvt(A) = stkvt(B);
-    break;
+    vmbreak();
   }
-  case OP_ASSIGN: {
+  vmcase(OP_ASSIGN) {
     int target, from;getcode_assign(i, target, from);
     *stkvt(target) = lambda->getk(from);
-    break;
+    vmbreak();
   }
-  case OP_JUMPLABEL:
+  vmcase(OP_JUMPLABEL)
     getcode_jmplabel(i, pc);
     goto loop;
-  case OP_REFOUT0: {
+  vmcase(OP_REFOUT0) {
     int target, from;getcode_refout0(i, target, from);
     ValueT* k = lambda->getk(from);
     SymPtr name = symref(k);
@@ -3408,18 +3424,18 @@ void VM::execute0(CallFrame* frm)
     if (!env->get(name, &val))
       Error(vm, "undefined global var %s", Ssstr(name));
     *stkvt(target) = val;
-    break;
+    vmbreak();
   }
-  case OP_REFLOCAL: {
+  vmcase(OP_REFLOCAL) {
     int target, from;getcode_reflocal(i, target, from);
     ValueT* val = stkvt(1 + from);
     SymPtr var = lambda->vars->reflocal(from);
     if (isundefined(val))
       Error(vm, "undefined local variable %s", Ssstr(var));
     *stkvt(target) = val;
-    break;
+    vmbreak();
   }
-  case OP_REFBVAR: {
+  vmcase(OP_REFBVAR) {
     int target, from;getcode_refbvar(i, target, from);
     BoxVar* bv = lambda->vars->refbvar(from - 1);
     BoxObj* box = boxref(&call->outers[from]);
@@ -3427,17 +3443,17 @@ void VM::execute0(CallFrame* frm)
     if (isundefined(val))
       Error(vm, "undefined ref var %s", Ssstr(bv->name));
     *stkvt(target) = val;
-    break;
+    vmbreak();
   }
-  case OP_REFBOX: {
+  vmcase(OP_REFBOX) {
     int target, from;getcode_refbox(i, target, from);
     ValueT* boxvt = stkvt(1 + from);
     BoxObj* box = boxref(boxvt);
     ValueT* val = &box->val;
     *stkvt(target) = val;
-    break;
+    vmbreak();
   }
-  case OP_DEFOUT0: {
+  vmcase(OP_DEFOUT0) {
     int target, from;getcode_defout0(i, target, from);
     ValueT* k = lambda->getk(target);
     SymPtr name = symref(k);
@@ -3447,43 +3463,43 @@ void VM::execute0(CallFrame* frm)
     HashTableObj* env = hashtableref(&call->outers[0]);
     env->set(this, name, val);
     *val = Svoidref;
-    break;
+    vmbreak();
   }
-  case OP_DEFLOCAL: {
+  vmcase(OP_DEFLOCAL) {
     int target, from;getcode_deflocal(i, target, from);
     ValueT* val = singlevalue(this, stkvt(from), "define");
     if (isundefined(val))
       Error(vm, "undefined value to define local variable");
     *stkvt(target+1) = val;
-    break;
+    vmbreak();
   }
-  case OP_SETLOCAL: {
+  vmcase(OP_SETLOCAL) {
     int A, B;getcode_setlocal(i, A, B);
     ValueT* val = singlevalue(this, stkvt(B), "set!");
     SymPtr var = lambda->vars->reflocal(A);
     if (isundefined(val))
       Error(vm, "undefined val for var %s", Ssstr(var));
     *stkvt(A+1) = val;
-    break;
+    vmbreak();
   }
-  case OP_SETBOX: {
+  vmcase(OP_SETBOX) {
     int A, B;getcode_setbox(i, A, B);
     ValueT* val = singlevalue(this, stkvt(B), "set!");
     ValueT* boxvt = stkvt(1 + A);
     BoxObj* box = boxref(boxvt);
     box->val = *val;
-    break;
+    vmbreak();
   }
-  case OP_SETBVAR: {
+  vmcase(OP_SETBVAR) {
     int A, B;getcode_setbvar(i, A, B);
     BoxVar* bv = lambda->vars->refbvar(A - 1);
     ValueT* val = singlevalue(this, stkvt(B), "set!");
     if (isundefined(val))
       Error(vm, "undefined val for var %s", Ssstr(bv->name));
     boxref(&call->outers[A])->val = *val;
-    break;
+    vmbreak();
   }
-  case OP_SETOUT0: {
+  vmcase(OP_SETOUT0) {
     int target, from;getcode_setout0(i, target, from);
     ValueT* k = lambda->getk(target);
     SymPtr name = symref(k);
@@ -3496,9 +3512,9 @@ void VM::execute0(CallFrame* frm)
       Error(vm, "undefined global variable %s", Ssstr(name));
     env->set(this, name, val);
     *val = Svoidref;
-    break;
+    vmbreak();
   }
-  case OP_IFFALSEJUMP: {
+  vmcase(OP_IFFALSEJUMP) {
     int A, B;getcode_iffalsejmp(i, A, B);
     ValueT* val = singlevalue(this, stkvt(B), "if");
     if (isfalse(val))
@@ -3506,9 +3522,9 @@ void VM::execute0(CallFrame* frm)
       pc = A;
       goto loop;
     }
-    break;
+    vmbreak();
   }
-  case OP_LAMBDA: {
+  vmcase(OP_LAMBDA) {
     int target, k;getcode_lambda(i, target, k);
     LambdaPtr newlambda = lambda->getl(k);
     int on = newlambda->vars->bvar.n;
@@ -3517,17 +3533,17 @@ void VM::execute0(CallFrame* frm)
     setclosure(tval, clo = G(vm)->newclosure(on + 1));
     clo->lambda = newlambda;
     clo->initouters(this, frm->seg, base, call->outers);
-    break;
+    vmbreak();
   }
-  case OP_PROMISE: {
+  vmcase(OP_PROMISE) {
     int target;getcode_promise(i, target);
     ValueT* proc = stkvt(target);
     CheckArg(vm, isclosure(proc), "delay", proc, "internal error, not a closure");
     setpromise(proc, newpromise(this, closureref(proc)));
-    break;
+    vmbreak();
   }
-  case OP_TAILCALLAPP:
-  case OP_CALLAPP: {
+  vmcase(OP_TAILCALLAPP)
+  vmcase(OP_CALLAPP) {
     int k, len;GET_OPAB(i, k, len);
     ValueT* proc = stkvt(k);
     CallFrame* before = frm;
@@ -3579,9 +3595,9 @@ void VM::execute0(CallFrame* frm)
     default:
       Error(this, "internal error, state wrong %d", act);
     }
-    break;
+    vmbreak();
   }
-  case OP_RETURN:
+  vmcase(OP_RETURN)
     goto retlab;
   default:
     Error(this, "unknown execution op %d", icode);
