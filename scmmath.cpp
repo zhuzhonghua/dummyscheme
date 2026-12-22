@@ -2481,7 +2481,7 @@ static ValueT scm_stub_inexact2exact(VM* vm, ValueT* z)
   else if (isnumreal(z))
   {
     scm_float zr = numreal(z);
-    AssertVT(vm, !isinf(zr) && !isnan(zr), z, "%s:  not a finite number", METHOD_NAME);
+    CheckArg(vm, !isinf(zr) && !isnan(zr), METHOD_NAME, z, "not a finite number");
     scm_int nu = 0, de = 1;
     if (std::trunc(zr) == zr && (zr >= (double)SCM_INT_MAX || zr <= (double)SCM_INT_MIN))
     {
@@ -2506,14 +2506,14 @@ static ValueT scm_stub_inexact2exact(VM* vm, ValueT* z)
 static ValueT scm_stub_inexactp(VM* vm, ValueT* p)
 {
   static const char* METHOD_NAME = "inexact?";
-  AssertArg(vm, isnumber(p), METHOD_NAME, p, " not a number");
+  CheckArg(vm, isnumber(p), METHOD_NAME, p, "not a number");
   return frombool(!SCMMath::exactp(p));
 }
 
 static ValueT scm_stub_abs(VM* vm, ValueT* p)
 {
   static const char* METHOD_NAME = "abs";
-  AssertArg(vm, isnumber(p), METHOD_NAME, p, " not a number");
+  CheckArg(vm, isnumber(p), METHOD_NAME, p, "not a number");
   ValueT p2;
   setnumi(&p2, 0);
   Sgcvar2(vm, np, np2);
@@ -2531,7 +2531,7 @@ static ValueT scm_stub_abs(VM* vm, ValueT* p)
 static ValueT scm_stub_negativep(VM* vm, ValueT* p)
 {
   static const char* METHOD_NAME = "negative?";
-  AssertArg(vm, isnumber(p), METHOD_NAME, p, " not a number");
+  CheckArg(vm, isnumber(p), METHOD_NAME, p, "not a number");
 
   ValueT p2;
   setnumi(&p2, 0);
@@ -2544,13 +2544,13 @@ static ValueT scm_stub_negativep(VM* vm, ValueT* p)
 static ValueT scm_stub_equal(VM* vm, ValueT* p1, ValueTArgs* args)
 {
   static const char* METHOD_NAME = "=";
-  AssertArg(vm, isnumber(p1), METHOD_NAME, p1, " not a number");
+  CheckArg(vm, isnumber(p1), METHOD_NAME, p1, "not a number");
   ValueT* n = p1;
   Sgcvar2(vm, np, n1p);
   ValueT* n1;
   while ((n1 = scm_args_next(vm, args)) != NULL)
   {
-    AssertArg(vm, isnumber(n1), METHOD_NAME, n1, " not a number");
+    CheckArg(vm, isnumber(n1), METHOD_NAME, n1, "not a number");
     numsynctype(vm, np, n1p, n, n1);
     n = np, n1 = n1p;
     if (!SCMMath::numequalp(n, n1))
