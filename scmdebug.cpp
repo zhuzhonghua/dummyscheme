@@ -631,7 +631,8 @@ static ValueT scm_stub_debug_getlocal(VM* vm, ValueT* target, ValueT* index)
     return funcparamname(target, n, name) ? *name : *Sfalseref;
 
   CallFrame* frm = NULL;
-  Assert(vm, levelframe(vm, numi(target), &frm), "%s: level out of range", METHOD);
+  if (!levelframe(vm, numi(target), &frm))
+    Error(vm, "%s: level out of range", METHOD);
   if (n < 0 || n >= SCMDebug::localcount(frm))
     return *Sfalseref;
   SCMDebug::localname(frm, n, name);
@@ -653,7 +654,8 @@ static ValueT scm_stub_debug_setlocal(VM* vm, ValueT* level, ValueT* index, Valu
   CheckArg(vm, isnumi(level), METHOD, level, "not a level");
   CheckArg(vm, isnumi(index), METHOD, index, "not an integer");
   CallFrame* frm = NULL;
-  Assert(vm, levelframe(vm, numi(level), &frm), "%s: level out of range", METHOD);
+  if (!levelframe(vm, numi(level), &frm))
+    Error(vm, "%s: level out of range", METHOD);
   int n = numi(index);
   if (n < 0 || n >= SCMDebug::localcount(frm))
     return *Sfalseref;
@@ -771,7 +773,8 @@ static ValueT scm_stub_debug_outervalueid(VM* vm, ValueT* proc, ValueT* index)
   static const char* METHOD = "debug-outervalueid";
   CheckArg(vm, isnumi(index), METHOD, index, "not an integer");
   void* id = outervalueid(proc, numi(index));
-  Assert(vm, id != NULL, "%s: outer variable index out of range", METHOD);
+  if (id == NULL)
+    Error(vm, "%s: outer variable index out of range", METHOD);
   ValueT out;
   setlightuserdata(&out, id);
   return out;
@@ -788,8 +791,8 @@ static ValueT scm_stub_debug_outervaluejoin(VM* vm, ValueT* p1, ValueT* i1,
   static const char* METHOD = "debug-outervaluejoin";
   CheckArg(vm, isnumi(i1), METHOD, i1, "not an integer");
   CheckArg(vm, isnumi(i2), METHOD, i2, "not an integer");
-  Assert(vm, outervaluejoin(p1, numi(i1), p2, numi(i2)),
-         "%s: outer variable index out of range", METHOD);
+  if (!outervaluejoin(p1, numi(i1), p2, numi(i2)))
+    Error(vm, "%s: outer variable index out of range", METHOD);
   return_void();
 }
 
@@ -846,7 +849,8 @@ static ValueT scm_stub_debug_traceback(VM* vm, ValueTArgs* args)
   ValueT* p = scm_args_next(vm, args);
   if (p != NULL)
   {
-    Assert(vm, scm_args_empty(args), "%s: too much arguments", METHOD);
+    if (!scm_args_empty(args))
+      Error(vm, "%s: too much arguments", METHOD);
     CheckArg(vm, isstr(p), METHOD, p, "not a string");
     buf.put(vtstr(p), vtstrlen(p));
     buf.put('\n');
@@ -875,8 +879,8 @@ static void checkhookarity(VM* vm, ValueT* proc, const char* method)
     argnum = nproc->argnum;
     argrest = nproc->argrest;
   }
-  Assert(vm, argrest ? argnum <= 2 : argnum == 2,
-         "%s: hook must accept 2 arguments (event, line)", method);
+  if (argrest ? argnum > 2 : argnum != 2)
+    Error(vm, "%s: hook must accept 2 arguments (event, line)", method);
 }
 
 /*
@@ -902,8 +906,8 @@ static ValueT scm_stub_debug_sethook(VM* vm, ValueT* spec, ValueT* count, ValueT
   }
   CheckArg(vm, isclosure(proc) || isnativeproc(proc), METHOD, proc, "not a procedure");
   checkhookarity(vm, proc, METHOD);
-  Assert(vm, !(mask & SCM_MASKCOUNT) || n > 0,
-         "%s: the count event needs a positive count", METHOD);
+  if ((mask & SCM_MASKCOUNT) != 0 && n <= 0)
+    Error(vm, "%s: the count event needs a positive count", METHOD);
   vm->hookfn = *proc;
   SCMDebug::setschemehook(vm, mask, n);
   return_void();
