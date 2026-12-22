@@ -3345,7 +3345,7 @@ void VM::execute(CallFrame* frm)
 
 #define vmdispatch(o) switch(o)
 #define vmcase(l) case l:
-#define vmbreak() do { pcnext(); break; } while (0)
+#define vmbreak() break
 
 void VM::execute0(CallFrame* frm)
 {
@@ -3356,6 +3356,9 @@ void VM::execute0(CallFrame* frm)
   int pc = frm->getpc();
   Instruction i;
   int icode;
+#if SCM_USE_JUMPTABLE
+#include "scmjumptab.h"
+#endif
   if (pc == PC_RET)               /* tail resume：TAILCALLAPP */
     goto retlab;
  loop:
@@ -3385,10 +3388,12 @@ void VM::execute0(CallFrame* frm)
   }
   vmcase(OP_LIST2VEC) {
     int A; getcode_list2vec(i, A);
-    Sgcvar1(this, out);
-    SCM::list2vector(this, stkvt(A), out);
-    arrayref(out)->setimmutable();
-    *stkvt(A) = out;
+    {
+      Sgcvar1(this, out);
+      SCM::list2vector(this, stkvt(A), out);
+      arrayref(out)->setimmutable();
+      *stkvt(A) = out;
+    }
     vmbreak();
   }
   vmcase(OP_APPEND0) {
@@ -3412,9 +3417,10 @@ void VM::execute0(CallFrame* frm)
     *stkvt(target) = lambda->getk(from);
     vmbreak();
   }
-  vmcase(OP_JUMPLABEL)
+  vmcase(OP_JUMPLABEL) {
     getcode_jmplabel(i, pc);
     goto loop;
+  }
   vmcase(OP_REFOUT0) {
     int target, from;getcode_refout0(i, target, from);
     ValueT* k = lambda->getk(from);
@@ -3597,13 +3603,18 @@ void VM::execute0(CallFrame* frm)
     }
     vmbreak();
   }
-  vmcase(OP_RETURN)
+  vmcase(OP_RETURN) {
     goto retlab;
+  }
+#if !SCM_USE_JUMPTABLE
   default:
     Error(this, "unknown execution op %d", icode);
+#endif
   }
+#if !SCM_USE_JUMPTABLE
   pcnext();
   goto loop;
+#endif
 
 retlab: {
     if (vm->debug.mask & SCM_MASKRET)
