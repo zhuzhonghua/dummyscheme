@@ -3338,8 +3338,10 @@ void VM::execute(CallFrame* frm)
     if (pc < 0)                                          \
       return;                                            \
     frm->setpc(pc);                                      \
-    if (vm->debug.mask & (SCM_MASKLINE | SCM_MASKCOUNT)) \
+    if (hookmask & (SCM_MASKLINE | SCM_MASKCOUNT)) {     \
       SCMDebug::traceexec(vm, frm, pc);                  \
+      hookmask = vm->debug.mask;                         \
+    }                                                    \
     i = lambda->fetchi(pc);                              \
   } while (0)
 
@@ -3356,6 +3358,7 @@ void VM::execute0(CallFrame* frm)
   int pc = frm->getpc();
   Instruction i;
   int icode;
+  int hookmask = vm->debug.mask;
 #if SCM_USE_JUMPTABLE
 #include "scmjumptab.h"
 #endif
@@ -3554,6 +3557,7 @@ void VM::execute0(CallFrame* frm)
     ValueT* proc = stkvt(k);
     CallFrame* before = frm;
     CallAct act = callproc(this, &frm, proc, len, icode == OP_TAILCALLAPP, NULL);
+    hookmask = vm->debug.mask;
     switch (act) {
     case CALLACT_RESUME_TAIL:
       /* coroutine-resume as a tail call: move the value from the call-site
@@ -3578,9 +3582,11 @@ void VM::execute0(CallFrame* frm)
       call = closureref(base);
       lambda = call->lambda;
       pc = lambda->getcodestart();
-      if (vm->debug.mask & SCM_MASKCALL)
+      if (hookmask & SCM_MASKCALL) {
         SCMDebug::dochook(vm, icode == OP_TAILCALLAPP ?
                        SCM_HOOKTAILCALL : SCM_HOOKCALL, -1, frm);
+        hookmask = vm->debug.mask;
+      }
       goto loop;
     case CALLACT_TAILRET:
       if (frm != before || base != frm->base)
@@ -3617,8 +3623,10 @@ void VM::execute0(CallFrame* frm)
 #endif
 
 retlab: {
-    if (vm->debug.mask & SCM_MASKRET)
+    if (hookmask & SCM_MASKRET) {
       SCMDebug::dochook(vm, SCM_HOOKRET, -1, frm);
+      hookmask = vm->debug.mask;
+    }
     RtnFrmAct act = callrtnfrm(this, &frm, base, lambda);
     switch(act) {
     case RTN_DONE:
