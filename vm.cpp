@@ -2753,12 +2753,13 @@ static void coresume_run(VM* vm, VM* costk, CallFrame* target)
 static void placefirstargs(VM* vm, CallFrame* C0, LambdaPtr lambda, ValueTArgs* args)
 {
     int n = scm_args_count(vm, args);
-    if (lambda->argrest)
+    if (lambda->argrest) {
       if (n < lambda->argnum - 1)
         Error(vm, "coroutine: arity mismatch, provide %d need at least %d", n, lambda->argnum - 1);
-    else
+    } else {
       if (n != lambda->argnum)
         Error(vm, "coroutine: arity mismatch, provide %d need %d", n, lambda->argnum);
+    }
     int fixed = lambda->argrest ? lambda->argnum - 1 : lambda->argnum;
     for (int i = 0; i < fixed; i++)
       *(C0->base + 1 + i) = *scm_args_next(vm, args);
