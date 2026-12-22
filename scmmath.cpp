@@ -1157,12 +1157,12 @@ static ValueT scm_stub_add(VM* vm, ValueTArgs* args)
 
   else
   {
-    AssertArg(vm, isnumber(n), METHOD_NAME, n, " not a number");
+    CheckArg(vm, isnumber(n), METHOD_NAME, n, "not a number");
     Sgcvar2(vm, out, out2);
     *out = n;
     while ((n = scm_args_next(vm, args)) != NULL)
     {
-      AssertArg(vm, isnumber(n), METHOD_NAME, n, " not a number");
+      CheckArg(vm, isnumber(n), METHOD_NAME, n, "not a number");
       numadd(vm, out2, out, n);
       *out = out2;
     }

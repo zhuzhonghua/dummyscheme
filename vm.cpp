@@ -1,4 +1,5 @@
 #include "vm.h"
+#include "scmapi.h"
 #include "scminit.h"
 #include "scmcompiler.h"
 #include "scmmath.h"
@@ -147,9 +148,69 @@ void AssertArgPair(VM* vm, ValueT* p, const char* op)
   throw scm_errf(vm, "%s: not a pair", op);
 }
 
-void CheckArgFail(VM* vm, const char* op, const char* msg)
+static const char* checktypename(VM* vm, ValueT* vt)
 {
-  throw scm_errf(vm, "%s: %s", op, msg);
+  switch (vttype(vt)) {
+  case VT_UNDEFINED: return "undefined";
+  case VT_VOID: return "void";
+  case VT_NULL: return "null";
+  case VT_EOF: return "eof";
+  case VT_NUM_INTEGER:
+  case VT_NUM_REAL:
+  case VT_REF_NUM_RATIO:
+  case VT_REF_NUM_COMPLEX:
+  case VT_REF_NUM_BIG: return "number";
+  case VT_FALSE:
+  case VT_TRUE: return "boolean";
+  case VT_CHAR: return "char";
+  case VT_LIGHTUSERDATA: return "lightuserdata";
+  case VT_REF_STR: return "string";
+  case VT_REF_SYM:
+  case VT_REF_HYGIENE_SYM: return "symbol";
+  case VT_REF_PAIR: return "pair";
+  case VT_REF_ARRAY: return "vector";
+  case VT_REF_VALUESOBJ: return "values";
+  case VT_REF_NATIVE:
+  case VT_REF_CLOSURE: return "procedure";
+  case VT_REF_IPORT: return "input-port";
+  case VT_REF_OPORT: return "output-port";
+  case VT_REF_LAMBDA: return "lambda";
+  case VT_REF_PROMISE: return "promise";
+  case VT_REF_CONTINUATION: return "continuation";
+  case VT_REF_MACRO: return "macro";
+  case VT_REF_SYNTAX:
+  case VT_REF_SYNTAX_RULES: return "syntax";
+  case VT_REF_ANNOTATION: return "annotation";
+  case VT_REF_STACKSEG: return "stack-segment";
+  case VT_REF_FRAMESEG: return "frame-segment";
+  case VT_REF_BOX: return "box";
+  case VT_REF_HASH: return "hash-table";
+  case VT_REF_BYTEVECTOR: return "bytevector";
+  case VT_REF_STACK: return "stack";
+  case VT_REF_USERDATA: return scm_userdata_typename(vm, vt);
+  default: return "unknown";
+  }
+}
+
+void CheckArgFail(VM* vm, const char* op, ValueT* vt, const char* msg)
+{
+  Lbuffer buf(vm);
+  buf.put(op);
+  buf.put(": ");
+  buf.put(msg);
+  if (vt != NULL)
+  {
+    Sgcvar1(vm, val);
+    *val = *vt;
+    OutputPortStrObj port(vm);
+    vm->printvalue0(&port, val, true);
+    buf.put(" (got ");
+    buf.put(checktypename(vm, val));
+    buf.put(": ");
+    buf.put(port.strbuf.buf ? port.strbuf.buf : "", port.strbuf.count);
+    buf.put(")");
+  }
+  throw scm_errf(vm, "%.*s", buf.count, buf.buf ? buf.buf : "");
 }
 
 void CheckCondFail(VM* vm, const char* msg)
