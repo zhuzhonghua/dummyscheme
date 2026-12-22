@@ -129,7 +129,7 @@ static ValueT scm_stub_append(VM* vm, ValueTArgs* args)
     }
     PAIR_FOR(p, v)
     {
-      AssertVT(vm, ispair(p), v, "%s: not a proper list", v);
+      CheckArg(vm, ispair(p), METHOD, v, "not a proper list");
       setpair(cur, SCM::cons(vm, Scar(p), Snullref));
       cur = Scdr(cur);
     }
@@ -153,7 +153,7 @@ static ValueT scm_stub_memq(VM* vm, ValueT* p1, ValueT* p2)
 {
   PAIR_FOR(p2p, p2)
   {
-    AssertVT(vm, ispair(p2p), p2, "memq: not a list");
+    CheckArg(vm, ispair(p2p), "memq", p2, "not a list");
 
     if (SCM::eqp(p1, Scar(p2p)))
       return p2p;
@@ -166,7 +166,7 @@ static ValueT scm_stub_memv(VM* vm, ValueT* p1, ValueT* p2)
 {
   PAIR_FOR(p2p, p2)
   {
-    AssertVT(vm, ispair(p2p), p2, "memv: not a list");
+    CheckArg(vm, ispair(p2p), "memv", p2, "not a list");
 
     if (SCM::equalp(p1, Scar(p2p)))
       return p2p;
@@ -194,9 +194,9 @@ static ValueT scm_stub_assoc(VM* vm, ValueT* p1, ValueT* p2)
 {
   PAIR_FOR(p, p2)
   {
-    AssertVT(vm, ispair(p), p, "assoc: not a pair");
+    CheckArg(vm, ispair(p), "assoc", p, "not a pair");
     ValueT* aa = Scar(p);
-    AssertVT(vm, ispair(aa), aa, "assoc: not a pair");
+    CheckArg(vm, ispair(aa), "assoc", aa, "not a pair");
 
     if (SCM::equalp(p1, Scar(aa)))
       return aa;
@@ -209,9 +209,9 @@ static ValueT scm_stub_assq(VM* vm, ValueT* p1, ValueT* p2)
 {
   PAIR_FOR(p, p2)
   {
-    AssertVT(vm, ispair(p), p, "assq: not a pair");
+    CheckArg(vm, ispair(p), "assq", p, "not a pair");
     ValueT* aa = Scar(p);
-    AssertVT(vm, ispair(aa), aa, "assq: not a pair");
+    CheckArg(vm, ispair(aa), "assq", aa, "not a pair");
 
     if (SCM::eqp(p1, Scar(aa)))
       return aa;
@@ -224,9 +224,9 @@ static ValueT scm_stub_assv(VM* vm, ValueT* p1, ValueT* p2)
 {
   PAIR_FOR(p, p2)
   {
-    AssertVT(vm, ispair(p), p, "assv: not a pair");
+    CheckArg(vm, ispair(p), "assv", p, "not a pair");
     ValueT* aa = Scar(p);
-    AssertVT(vm, ispair(aa), aa, "assv: not a pair");
+    CheckArg(vm, ispair(aa), "assv", aa, "not a pair");
 
     if (SCM::eqp(p1, Scar(aa)))
       return aa;
