@@ -1731,6 +1731,7 @@ public:
 protected:
   uint gethash(ValueT* v); /* instance: lazily backfills string hashes */
   static int arrayindex(ValueT* key); /* array candidate index (>=1), or -1 */
+  TableNode* mainposition(uint h);
   TableNode* mainposition(ValueT* key);
   TableNode* getfreepos();
   bool keyeq(ValueT* a, ValueT* b); /* eq? with string content comparison */
@@ -1747,6 +1748,7 @@ protected:
 
   /* raw lookup: this table only, no metatable recursion */
   ValueT* rawget(ValueT* key);
+  ValueT* rawget(SymPtr key);
   /* follow metatable.__index (table or procedure); a procedure returning
      the undefined value means the key stays absent */
   ValueT* indexfallback(VM* vm, ValueT* key);

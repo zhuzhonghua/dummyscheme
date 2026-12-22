@@ -68,15 +68,19 @@ int HashTableObj::log2i(int x)
   return l;
 }
 
-TableNode* HashTableObj::mainposition(ValueT* key)
+TableNode* HashTableObj::mainposition(uint h)
 {
-  uint h = gethash(key);
   h ^= h >> 16;
   h *= 0x7feb352d;
   h ^= h >> 15;
   h *= 0x846ca68b;
   h ^= h >> 16;
   return &node[h & (twoto(lsizenode) - 1)];
+}
+
+TableNode* HashTableObj::mainposition(ValueT* key)
+{
+  return mainposition(gethash(key));
 }
 
 TableNode* HashTableObj::getfreepos()
@@ -108,6 +112,23 @@ ValueT* HashTableObj::rawget(ValueT* key)
     if (isundefined(&n->key))
       return NULL;
     if (keyeq(key, &n->key))
+      return &n->val;
+    if (n->next == NULL)
+      return NULL;
+    n = n->next;
+  }
+}
+
+ValueT* HashTableObj::rawget(SymPtr key)
+{
+  if (!node)
+    return NULL;
+  TableNode* n = mainposition(key->hash);
+  for (;;)
+  {
+    if (isundefined(&n->key))
+      return NULL;
+    if (issym(&n->key) && symref(&n->key) == key)
       return &n->val;
     if (n->next == NULL)
       return NULL;
@@ -332,9 +353,11 @@ bool HashTableObj::get(SymPtr key, ValueT* out)
 
 ValueT* HashTableObj::get(SymPtr key)
 {
+  ValueT* slot = rawget(key);
+  if (slot && !isundefined(slot)) return slot;
   ValueT keyvt;
   setsym(&keyvt, key);
-  return get(&keyvt);
+  return indexfallback(vm, &keyvt);
 }
 
 void HashTableObj::set(VM* vm, ValueT* key, ValueT* val)
