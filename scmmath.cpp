@@ -2704,8 +2704,8 @@ static ValueT scm_stub_bitwise_xor(VM* vm, ValueT* p, ValueTArgs* args)
 static ValueT scm_stub_bitwise_arithmetic_shift(VM* vm, ValueT* p, ValueT* n)
 {
   static const char* METHOD = "bitwise-arithmetic-shift";
-  AssertArg(vm, isnumi(p), METHOD, p, " not an integer");
-  AssertArg(vm, isnumi(n), METHOD, n, " not an integer");
+  CheckArg(vm, isnumi(p), METHOD, p, "not an integer");
+  CheckArg(vm, isnumi(n), METHOD, n, "not an integer");
   ValueT out;
   setnumi(&out, bitop_ash(numi(p), numi(n)));
   return out;
@@ -2714,9 +2714,9 @@ static ValueT scm_stub_bitwise_arithmetic_shift(VM* vm, ValueT* p, ValueT* n)
 static ValueT scm_stub_bitwise_shift_left(VM* vm, ValueT* p, ValueT* n)
 {
   static const char* METHOD = "bitwise-arithmetic-shift-left";
-  AssertArg(vm, isnumi(p), METHOD, p, " not an integer");
-  AssertArg(vm, isnumi(n), METHOD, n, " not an integer");
-  AssertArg(vm, numi(n) >= 0, METHOD, n, " negative count");
+  CheckArg(vm, isnumi(p), METHOD, p, "not an integer");
+  CheckArg(vm, isnumi(n), METHOD, n, "not an integer");
+  CheckArg(vm, numi(n) >= 0, METHOD, n, "negative count");
   ValueT out;
   setnumi(&out, bitop_ash(numi(p), numi(n)));
   return out;
@@ -2725,9 +2725,9 @@ static ValueT scm_stub_bitwise_shift_left(VM* vm, ValueT* p, ValueT* n)
 static ValueT scm_stub_bitwise_shift_right(VM* vm, ValueT* p, ValueT* n)
 {
   static const char* METHOD = "bitwise-arithmetic-shift-right";
-  AssertArg(vm, isnumi(p), METHOD, p, " not an integer");
-  AssertArg(vm, isnumi(n), METHOD, n, " not an integer");
-  AssertArg(vm, numi(n) >= 0, METHOD, n, " negative count");
+  CheckArg(vm, isnumi(p), METHOD, p, "not an integer");
+  CheckArg(vm, isnumi(n), METHOD, n, "not an integer");
+  CheckArg(vm, numi(n) >= 0, METHOD, n, "negative count");
   ValueT out;
   setnumi(&out, bitop_ash(numi(p), -numi(n)));
   return out;
@@ -2736,7 +2736,7 @@ static ValueT scm_stub_bitwise_shift_right(VM* vm, ValueT* p, ValueT* n)
 static ValueT scm_stub_bit_count(VM* vm, ValueT* p)
 {
   static const char* METHOD = "bit-count";
-  AssertArg(vm, isnumi(p), METHOD, p, " not an integer");
+  CheckArg(vm, isnumi(p), METHOD, p, "not an integer");
   scm_int x = numi(p);
   scm_uint ux = x < 0 ? ~(scm_uint)x : (scm_uint)x;
   ValueT out;
@@ -2747,7 +2747,7 @@ static ValueT scm_stub_bit_count(VM* vm, ValueT* p)
 static ValueT scm_stub_bit_length(VM* vm, ValueT* p)
 {
   static const char* METHOD = "bit-length";
-  AssertArg(vm, isnumi(p), METHOD, p, " not an integer");
+  CheckArg(vm, isnumi(p), METHOD, p, "not an integer");
   scm_int x = numi(p);
   scm_uint ux = x < 0 ? ~(scm_uint)x : (scm_uint)x;
   int len = 0;
@@ -2760,10 +2760,10 @@ static ValueT scm_stub_bit_length(VM* vm, ValueT* p)
 static ValueT scm_stub_bit_setp(VM* vm, ValueT* idx, ValueT* p)
 {
   static const char* METHOD = "bit-set?";
-  AssertArg(vm, isnumi(idx), METHOD, idx, " not an integer");
-  AssertArg(vm, isnumi(p), METHOD, p, " not an integer");
+  CheckArg(vm, isnumi(idx), METHOD, idx, "not an integer");
+  CheckArg(vm, isnumi(p), METHOD, p, "not an integer");
   int i = numi(idx);
-  AssertArg(vm, i >= 0, METHOD, idx, " negative index");
+  CheckArg(vm, i >= 0, METHOD, idx, "negative index");
   if (i >= 64)
     return frombool(false);
   return frombool((((scm_uint)numi(p)) >> i) & 1);
@@ -2772,11 +2772,11 @@ static ValueT scm_stub_bit_setp(VM* vm, ValueT* idx, ValueT* p)
 static ValueT scm_stub_bit_field(VM* vm, ValueT* p, ValueT* start, ValueT* end)
 {
   static const char* METHOD = "bit-field";
-  AssertArg(vm, isnumi(p), METHOD, p, " not an integer");
-  AssertArg(vm, isnumi(start), METHOD, start, " not an integer");
-  AssertArg(vm, isnumi(end), METHOD, end, " not an integer");
+  CheckArg(vm, isnumi(p), METHOD, p, "not an integer");
+  CheckArg(vm, isnumi(start), METHOD, start, "not an integer");
+  CheckArg(vm, isnumi(end), METHOD, end, "not an integer");
   int s = numi(start), e = numi(end);
-  AssertArg(vm, s >= 0 && e >= s, METHOD, start, " bad range");
+  CheckArg(vm, s >= 0 && e >= s, METHOD, start, "bad range");
   scm_uint x = (scm_uint)numi(p);
   scm_uint r;
   if (s >= 64)
@@ -2793,7 +2793,7 @@ static ValueT scm_stub_bit_field(VM* vm, ValueT* p, ValueT* start, ValueT* end)
 static ValueT scm_stub_first_set_bit(VM* vm, ValueT* p)
 {
   static const char* METHOD = "first-set-bit";
-  AssertArg(vm, isnumi(p), METHOD, p, " not an integer");
+  CheckArg(vm, isnumi(p), METHOD, p, "not an integer");
   scm_int x = numi(p);
   ValueT out;
   if (x == 0)
@@ -2819,7 +2819,7 @@ static scm_uint rng_next(VM* vm)
 static ValueT scm_stub_random_seed(VM* vm, ValueT* p)
 {
   static const char* METHOD = "random-seed";
-  AssertArg(vm, isnumi(p), METHOD, p, " not an integer");
+  CheckArg(vm, isnumi(p), METHOD, p, "not an integer");
   G(vm)->randstate = (scm_uint)numi(p);
   return Svoidref;
 }
@@ -2834,9 +2834,9 @@ static ValueT scm_stub_random_real(VM* vm)
 static ValueT scm_stub_random_integer(VM* vm, ValueT* p)
 {
   static const char* METHOD = "random-integer";
-  AssertArg(vm, isnumi(p), METHOD, p, " not an integer");
+  CheckArg(vm, isnumi(p), METHOD, p, "not an integer");
   scm_int n = numi(p);
-  AssertArg(vm, n > 0, METHOD, p, " not a positive integer");
+  CheckArg(vm, n > 0, METHOD, p, "not a positive integer");
   ValueT out;
   setnumi(&out, (scm_int)(rng_next(vm) % (scm_uint)n));
   return out;
