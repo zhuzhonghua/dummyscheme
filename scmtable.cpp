@@ -87,7 +87,7 @@ TableNode* HashTableObj::getfreepos()
 {
   for (TableNode* n = firstfree; n >= node; n--)
   {
-    if (isundefined(&n->key))
+    if (n->keyundefined())
     {
       firstfree = n;
       return n;
@@ -109,13 +109,14 @@ ValueT* HashTableObj::rawget(ValueT* key)
   TableNode* n = mainposition(key);
   for (;;)
   {
-    if (isundefined(&n->key))
+    if (n->keyundefined())
       return NULL;
-    if (keyeq(key, &n->key))
+    ValueT nk = n->key();
+    if (keyeq(key, &nk))
       return &n->val;
-    if (n->next == NULL)
+    n = n->nextnode();
+    if (!n)
       return NULL;
-    n = n->next;
   }
 }
 
@@ -126,13 +127,13 @@ ValueT* HashTableObj::rawget(SymPtr key)
   TableNode* n = mainposition(key->hash);
   for (;;)
   {
-    if (isundefined(&n->key))
+    if (n->keyundefined())
       return NULL;
-    if (issym(&n->key) && symref(&n->key) == key)
+    if (n->u.keyt == VT_REF_SYM && n->u.keyv.p == key)
       return &n->val;
-    if (n->next == NULL)
+    n = n->nextnode();
+    if (!n)
       return NULL;
-    n = n->next;
   }
 }
 
@@ -213,13 +214,14 @@ int HashTableObj::nodeindex(ValueT* key)
   TableNode* n = mainposition(key);
   for (;;)
   {
-    if (isundefined(&n->key))
+    if (n->keyundefined())
       return -1;
-    if (keyeq(key, &n->key))
+    ValueT nk = n->key();
+    if (keyeq(key, &nk))
       return (int)(n - node);
-    if (n->next == NULL)
+    n = n->nextnode();
+    if (!n)
       return -1;
-    n = n->next;
   }
 }
 
@@ -261,10 +263,11 @@ ValueT HashTableObj::next(VM* vm, ValueT* kv)
   for (i -= sizearray; i < (node ? twoto(lsizenode) : 0); i++)
   {
     TableNode* n = &node[i];
-    if (!isundefined(&n->key) && !isundefined(&n->val))
+    if (!n->keyundefined() && !isundefined(&n->val))
     {
+      ValueT nk = n->key();
       ValueT out;
-      setpair(&out, SCM::cons(vm, &n->key, &n->val));
+      setpair(&out, SCM::cons(vm, &nk, &n->val));
       return out;
     }
   }
@@ -273,11 +276,11 @@ ValueT HashTableObj::next(VM* vm, ValueT* kv)
 
 void HashTableObj::fixfirstfree()
 {
-  if (isundefined(&firstfree->key))
+  if (firstfree->keyundefined())
     return;
   for (TableNode* n = firstfree - 1; n >= node; n--)
   {
-    if (isundefined(&n->key))
+    if (n->keyundefined())
     {
       firstfree = n;
       return;
@@ -288,29 +291,34 @@ void HashTableObj::fixfirstfree()
 void HashTableObj::insertkey(ValueT* key, ValueT* val)
 {
   TableNode* mp = mainposition(key);
-  if (!isundefined(&mp->key))
+  if (!mp->keyundefined())
   {
-    TableNode* othern = mainposition(&mp->key);
+    ValueT mpkey = mp->key();
+    TableNode* othern = mainposition(&mpkey);
     TableNode* freen = getfreepos();
     CheckCond(vm, freen, "hash table internal error: no free node");
     if (othern != mp)
     {
-      while (othern->next != mp)
-        othern = othern->next;
-      othern->next = freen;
+      while (othern->nextnode() != mp)
+        othern = othern->nextnode();
+      othern->linkto(freen);
       *freen = *mp;
-      mp->next = NULL;
-      setundefined(&mp->key);
+      if (freen->u.next)
+      {
+        freen->u.next += (int)(mp - freen);
+        mp->u.next = 0;
+      }
+      mp->setkeyundefined();
       setundefined(&mp->val);
     }
     else
     {
-      freen->next = mp->next;
-      mp->next = freen;
+      freen->linkto(mp->nextnode());
+      mp->linkto(freen);
       mp = freen;
     }
   }
-  mp->key = *key;
+  mp->setkey(key);
   mp->val = *val;
   fixfirstfree();
 }
@@ -411,7 +419,7 @@ void HashTableObj::set(VM* vm, ValueT* key, ValueT* val)
     return;
   }
 
-  if (!node || (!isundefined(&mainposition(key)->key) && getfreepos() == NULL))
+  if (!node || (!mainposition(key)->keyundefined() && getfreepos() == NULL))
   {
     rehash(vm);
     set(vm, key, val);
@@ -459,9 +467,10 @@ void HashTableObj::numuse(int* narray, int* nhash)
   while (i--)
   {
     TableNode* n = &node[i];
-    if (!isundefined(&n->key) && !isundefined(&n->val))
+    if (!n->keyundefined() && !isundefined(&n->val))
     {
-      int k = arrayindex(&n->key);
+      ValueT nk = n->key();
+      int k = arrayindex(&nk);
       if (k >= 0)
       {
         nums[log2i(k - 1) + 1]++;
@@ -570,9 +579,9 @@ void HashTableObj::resize(VM* vm, int nasize, int nhsize)
     for (int i = twoto(oldhsize) - 1; i >= 0; i--)
     {
       TableNode* old = nold + i;
-      if (!isundefined(&old->key) && !isundefined(&old->val))
+      if (!old->keyundefined() && !isundefined(&old->val))
       {
-        ValueT k = old->key;
+        ValueT k = old->key();
         ValueT v = old->val;
         reinsert(&k, &v);
       }
@@ -592,8 +601,8 @@ void HashTableObj::initnodes(int size)
 {
   for (int i = 0; i < size; i++)
   {
-    node[i].next = NULL;
-    setundefined(&node[i].key);
+    node[i].u.next = 0;
+    node[i].setkeyundefined();
     setundefined(&node[i].val);
   }
 }
@@ -611,9 +620,10 @@ void HashTableObj::visit(VM* vm)
     for (int i = 0; i < size; i++)
     {
       TableNode* n = &node[i];
-      if (!isundefined(&n->key))
+      if (!n->keyundefined())
       {
-        Check(n->key);
+        ValueT nk = n->key();
+        Check(nk);
         Check(n->val);
       }
     }

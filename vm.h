@@ -1696,10 +1696,33 @@ struct BoxObj : public RefObject {
 #endif
 #define scmtoobig(x) ((((x) - 1) >> SCMMAXBITS) != 0)
 
+struct NodeKeyLayout {
+  ValueU v;
+  byte t;
+  byte keyt;
+  int next;
+  ValueU keyv;
+};
+
 struct TableNode {
-  ValueT key;
-  ValueT val;
-  TableNode* next;
+  union {
+    ValueT val;
+    NodeKeyLayout u;
+  };
+
+  TableNode() { u.v.p = NULL; u.t = 0; u.keyt = 0; u.next = 0; u.keyv.p = NULL; }
+  TableNode(const TableNode& o) { memcpy((void*)this, (const void*)&o, sizeof(*this)); }
+  TableNode& operator = (const TableNode& o) {
+    if (this != &o) memcpy((void*)this, (const void*)&o, sizeof(*this));
+    return *this;
+  }
+
+  ValueT key() const { ValueT k; k.t = u.keyt; k.v = u.keyv; return k; }
+  void setkey(ValueT* k) { u.keyt = k->t; u.keyv = k->v; }
+  bool keyundefined() const { return u.keyt == VT_UNDEFINED; }
+  void setkeyundefined() { u.keyt = VT_UNDEFINED; }
+  TableNode* nextnode() { return u.next ? this + u.next : NULL; }
+  void linkto(TableNode* n) { u.next = n ? (int)(n - this) : 0; }
 };
 
 class HashTableObj : public RefObject {
