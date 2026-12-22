@@ -589,7 +589,7 @@ ValueT VM::compile(const char* str, const char* sourcename, ValueT* env)
 {
   VM* vm = this;
   ReserveStack _reservestk_(vm);
-  Assert(vm, env == NULL || ishashtable(env), "compile: env is not a hash-table");
+  CheckCond(vm, env == NULL || ishashtable(env), "compile: env is not a hash-table");
   AnnoScope _annoscope_(vm);
   const char* label = sourcename ? sourcename : str;
   Sgcvar1(vm, source);
@@ -601,7 +601,7 @@ ValueT VM::compile(const char* str, const char* sourcename, ValueT* env)
   Sgcvar1(vm, expr);
   setundefined(expr);
   lex.readOne(expr);
-  Assert(vm, !isundefined(expr), "compile: illegal source");
+  CheckCond(vm, !isundefined(expr), "compile: illegal source");
 
   Sgcvar2(vm, lambdavt, closurevt);
   LambdaPtr lambda = NULL;
@@ -624,7 +624,7 @@ ValueT VM::compile(ValueT* expr, ValueT* env)
 {
   VM* vm = this;
   ReserveStack _reservestk_(vm);
-  Assert(vm, env == NULL || ishashtable(env), "compile: env is not a hash-table");
+  CheckCond(vm, env == NULL || ishashtable(env), "compile: env is not a hash-table");
   AnnoScope _annoscope_(vm);
   Sgcvar1(vm, source);
   setstr(source, strintern("<eval>", 6));
@@ -836,7 +836,7 @@ void SGC::startstep()
 {
   VM* vm = g->mainstk();
   Assert(vm, state == GCSNone, "internal error %d", state);
-  Assert(vm, graylst == NULL, "internal error graylst not null");
+  CheckCond(vm, graylst == NULL, "internal error graylst not null");
   state = GCSNone + 1;
   //Stk(g)->startstep();
   g->getintern()->startstep();
@@ -1209,7 +1209,7 @@ void AnnoScope::sweep(VM* v)
 
 AnnotationObj* GlobalVM::newannotation(VM* vm)
 {
-  Assert(vm, annoscope != NULL, "internal error: annotation outside compile scope");
+  CheckCond(vm, annoscope != NULL, "internal error: annotation outside compile scope");
   return annoscope->alloc(vm);
 }
 
@@ -1367,7 +1367,7 @@ int SCM::length(VM* vm, ValueT* a, const char* prompt)
   int len = 0;
   PAIR_FOR(p, a)
   {
-    AssertVT(vm, ispair(p), a, prompt?prompt:"not a pair");
+    CheckCond(vm, ispair(p), prompt?prompt:"not a pair");
     len++;
   }
   return len;
@@ -1526,7 +1526,7 @@ ValueT SCM::packvalues(VM* vm, ValueT* lst)
 
 ValueT* SCM::lastappend(VM* vm, ValueT* h, ValueT* t)
 {
-  AssertVT(vm, ispair(h), h, "append: contract violation, list?");
+  CheckArg(vm, ispair(h), "append", h, "contract violation, list?");
   *Scdr(h) = t;
   if (isnull(t))
     return h;
@@ -1550,7 +1550,7 @@ ValueT* SCM::append(VM* vm, ValueT* h, ValueT* t)
   }
   else
   {
-    AssertVT(vm, ispair(h), h, "append: contract violation, list?");
+    CheckArg(vm, ispair(h), "append", h, "contract violation, list?");
     PAIR_FOR(ph, h)
       if (!ispair(Scdr(ph)))
       {
@@ -1569,7 +1569,7 @@ PairPtr SCM::list(VM* vm, ValueT* a)
 void SCM::reverselist(VM* vm, ValueT* lst)
 {
   if (isnull(lst)) return;
-  AssertVT(vm, SCM::listp(lst), lst, "reverse: not a list");
+  CheckArg(vm, SCM::listp(lst), "reverse", lst, "not a list");
   ValueT b = lst;
   ValueT a = Scdr(lst);
   pairref(&b)->cdr(Snullref);
@@ -2394,7 +2394,7 @@ static void closecuriport(VM* vm, CallFrame* frm)
   }
   else
   {
-    Assert(vm, frm->env.curiport != NULL, "internal error, curiport lost");
+    CheckCond(vm, frm->env.curiport != NULL, "internal error, curiport lost");
     frm->env.curiport->close();
   }
 }
@@ -2408,7 +2408,7 @@ static void closecuroport(VM* vm, CallFrame* frm)
   }
   else
   {
-    Assert(vm, frm->env.curoport != NULL, "internal error, curoport lost");
+    CheckCond(vm, frm->env.curoport != NULL, "internal error, curoport lost");
     frm->env.curoport->close();
   }
 }
@@ -2541,7 +2541,7 @@ static bool callforce(VM* vm, CallFrame* frm, ValueT* base, int* olen, CallAppSt
   if (ispromise(proc))
   {
     PromiseObj* prom = promiseref(proc);
-    Assert(vm, prom->cell != NULL, "internal error, promise's cell is null");
+    CheckCond(vm, prom->cell != NULL, "internal error, promise's cell is null");
     if (prom->cell->state == PROMISE_EAGER)
     {
       *stkvt(0) = prom->cell->val;
@@ -2721,7 +2721,7 @@ static CallFrame* ctorclosurefrm(VM* vm, bool istail, CallFrame* frm, ValueT* ba
     if (callstate->force)
     {
       ValueT* prom = base+1;
-      Assert(vm, ispromise(prom), "internal error, not a promise in force");
+      CheckCond(vm, ispromise(prom), "internal error, not a promise in force");
       frm->force = promiseref(prom);
     }
     if (callstate->unwind) frm->unwind = callstate->unwind;
@@ -2734,7 +2734,7 @@ static CallFrame* ctorclosurefrm(VM* vm, bool istail, CallFrame* frm, ValueT* ba
     if (callstate->force)
     {
       ValueT* prom = base + 1;
-      Assert(vm, ispromise(prom), "internal error, not a promise in force");
+      CheckCond(vm, ispromise(prom), "internal error, not a promise in force");
       frm->force = promiseref(prom);
     }
     if (callstate->unwind) frm->unwind = callstate->unwind;
@@ -2844,7 +2844,7 @@ static CallComplexAct coresume(VM* vm, CallFrame** frm, ValueT* base, VM* costk,
 static CallComplexAct coyield(VM* vm, CallFrame** frm, ValueT* base, ValueTArgs* args, bool istail)
 {
   VM* costk = vm;
-  Assert(vm, costk->state == CO_OK, "coroutine-yield: internal error, coroutine not running");
+  CheckCond(vm, costk->state == CO_OK, "coroutine-yield: internal error, coroutine not running");
   ValueT packed = args_packvalues(vm, args);
   VM* callerstk = costk->callerstk;
   G(vm)->ac0 = *costk->resslot = packed;
@@ -2889,7 +2889,7 @@ static void applyviewinit(VM* vm, ValueT* base, int len, CallAppState* state)
 {
   Assert(vm, len >= 2, "apply: arity mismatch, provide %d need at least 2", len);
   ValueT* L = base + len;
-  AssertVT(vm, SCM::listp(L), L, "apply: contract violation list?");
+  CheckArg(vm, SCM::listp(L), "apply", L, "contract violation list?");
   args_init(&state->argv, base + 1, len - 1, L);
   state->argvready = true;
 }
@@ -2899,7 +2899,7 @@ static void applyflatpeel(VM* vm, CallFrame** frmp, ValueT** procp, int* lenp, C
   ValueTArgs* argv = &state->argv;
 
   int restn = scm_args_count(vm, argv);
-  Assert(vm, restn >= 1, "internal error, apply peel without tail");
+  CheckCond(vm, restn >= 1, "internal error, apply peel without tail");
   framereserve(vm, frmp, (int)(*procp - (*frmp)->base) + restn, procp, argv);
 
   ValueT* dst = *procp + 1;
@@ -2912,8 +2912,8 @@ static void applyflatpeel(VM* vm, CallFrame** frmp, ValueT** procp, int* lenp, C
     else
       *dst++ = *v;
   }
-  Assert(vm, newtail != NULL, "internal error, apply peel empty rest");
-  AssertVT(vm, SCM::listp(newtail), newtail, "apply: contract violation list?");
+  CheckCond(vm, newtail != NULL, "internal error, apply peel empty rest");
+  CheckArg(vm, SCM::listp(newtail), "apply", newtail, "contract violation list?");
 
   if ((*frmp)->top < dst)
     (*frmp)->top = dst;
@@ -2930,7 +2930,7 @@ static CallComplexAct applynormalize(VM* vm, CallFrame** frmp, ValueT** procp, i
   ValueTArgs* argv = &state->argv;
 
   ValueT* g = scm_args_next(vm, argv);
-  Assert(vm, g != NULL, "internal error, empty apply view");
+  CheckCond(vm, g != NULL, "internal error, empty apply view");
   if (isnativeproc(g) && nativeprocref(g)->complexid == NATIVE_COMPLEX_APPLY)
   {
     **procp = *g;
@@ -3755,7 +3755,7 @@ static ValueT scm_stub_eval(VM* vm, ValueTArgs* args)
   {
     env = scm_args_next(vm, args);
     Assert(vm, scm_args_empty(args), "%s: expected 1 or 2 arguments", METHOD);
-    AssertArg(vm, ishashtable(env), METHOD, env, "not an environment (hash-table)");
+    CheckArg(vm, ishashtable(env), METHOD, env, "not an environment (hash-table)");
     /* The global table has no metatable of its own to point at, and one that
        points at itself would recurse: a copy of it given as a value is still
        the same table, so compare the tables, not the slots. */
@@ -4184,8 +4184,8 @@ bool GlobalVM::pcall(ValueT* fn, ValueT** argv, int argc, ValueT* out)
   TRY {
     Sgcvar1(vm, proc);
     *proc = *fn;
-    Assert(vm, isclosure(proc) || isnativeproc(proc), "pcall: not a procedure");
-    Assert(vm, !iscontinuation(proc), "pcall: continuation not supported");
+    CheckCond(vm, isclosure(proc) || isnativeproc(proc), "pcall: not a procedure");
+    CheckCond(vm, !iscontinuation(proc), "pcall: continuation not supported");
     *out = SCM::invokecall(vm, proc, argv, argc);
     return true;
   }
@@ -4876,7 +4876,7 @@ void PromiseCellObj::visit(VM* vm)
     Check(val);
     break;
   default:
-    Assert(vm, isundefined(&val), "internal error, promise's cell not null");
+    CheckCond(vm, isundefined(&val), "internal error, promise's cell not null");
     break;
   }
 }
