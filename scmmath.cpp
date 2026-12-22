@@ -247,7 +247,7 @@ static void numbigsetbitinline(NumBigObj* a, scm_int bit_idx)
 
 NumBigDivRes SCMMath::numbigdivabs(VM* vm, NumBigObj* a, NumBigObj* b)
 {
-  Assert(vm, !b->iszero(), "big number div: 0");
+  CheckCond(vm, !b->iszero(), "big number div: 0");
   int cmp = a->cmpabs(b);
   if (cmp < 0) return {Sbigzero, a->copy(vm)};
   if (cmp == 0)
@@ -599,7 +599,7 @@ static void simplifycomplex(ValueT* v)
 
 static void numuptoratio(VM* vm, ValueT* a)
 {
-  AssertVT(vm, isnumi(a), a, "not a number");
+  CheckArg(vm, isnumi(a), "numuptoratio", a, "not a number");
   scm_int si = numi(a);
   setnumratio(a, Sr2(vm, NumRatioObj, si, 1));
 }
@@ -2119,7 +2119,7 @@ static ValueT scm_stub_number2string(VM* vm, ValueT* z, ValueTArgs* args)
     scm_uint2str(&numbuf, numi(z), radix);
   else if (isnumreal(z))
   {
-    Assert(vm, radix == 10, "%s: inexact numbers can only be printed in base 10", METHOD);
+    CheckArg(vm, radix == 10, METHOD, ra, "inexact numbers can only be printed in base 10");
     scm_real2str(&numbuf, numreal(z));
   }
   else if (isnumratio(z))
@@ -2130,12 +2130,12 @@ static ValueT scm_stub_number2string(VM* vm, ValueT* z, ValueTArgs* args)
   }
   else if (isnumbig(z))
   {
-    Assert(vm, radix == 10, "%s: big numbers only support in base 10", METHOD);
+    CheckArg(vm, radix == 10, METHOD, ra, "big numbers only support in base 10");
     numbigref(z)->tostr(vm, &numbuf);
   }
   else
   {
-    Assert(vm, radix == 10, "%s: complex real and imag part numbers can only be printed in base 10", METHOD);
+    CheckArg(vm, radix == 10, METHOD, ra, "complex real and imag part numbers can only be printed in base 10");
     scm_real2str(&numbuf, numcomplexreal(z));
     scm_float imag = numcompleximag(z);
     if (imag > 0.0 && isnormal(imag))
