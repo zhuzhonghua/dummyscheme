@@ -3464,7 +3464,8 @@ void VM::execute0(CallFrame* frm)
     int target, from;getcode_reflocal(i, target, from);
     ValueT* val = stkvt(1 + from);
     SymPtr var = lambda->vars->reflocal(from);
-    Assert(this, !isundefined(val), "undefined local variable %s", Ssstr(var));
+    if (isundefined(val))
+      Error(vm, "undefined local variable %s", Ssstr(var));
     *stkvt(target) = val;
     break;
   }
@@ -3473,7 +3474,8 @@ void VM::execute0(CallFrame* frm)
     BoxVar* bv = lambda->vars->refbvar(from - 1);
     BoxObj* box = boxref(&call->outers[from]);
     ValueT* val = &box->val;
-    Assert(this, !isundefined(val), "undefined ref var %s", Ssstr(bv->name));
+    if (isundefined(val))
+      Error(vm, "undefined ref var %s", Ssstr(bv->name));
     *stkvt(target) = val;
     break;
   }
@@ -3490,7 +3492,8 @@ void VM::execute0(CallFrame* frm)
     ValueT* k = lambda->getk(target);
     SymPtr name = symref(k);
     ValueT* val = singlevalue(this, stkvt(from), "define");
-    Assert(this, !isundefined(val), "undefined value to define global variable %s", Ssstr(name));
+    if (isundefined(val))
+      Error(vm, "undefined value to define global variable %s", Ssstr(name));
     HashTableObj* env = hashtableref(&call->outers[0]);
     env->set(this, name, val);
     *val = Svoidref;
@@ -3499,7 +3502,8 @@ void VM::execute0(CallFrame* frm)
   case OP_DEFLOCAL: {
     int target, from;getcode_deflocal(i, target, from);
     ValueT* val = singlevalue(this, stkvt(from), "define");
-    Assert(this, !isundefined(val), "undefined value to define local variable");
+    if (isundefined(val))
+      Error(vm, "undefined value to define local variable");
     *stkvt(target+1) = val;
     break;
   }
@@ -3507,7 +3511,8 @@ void VM::execute0(CallFrame* frm)
     int A, B;getcode_setlocal(i, A, B);
     ValueT* val = singlevalue(this, stkvt(B), "set!");
     SymPtr var = lambda->vars->reflocal(A);
-    Assert(this, !isundefined(val), "undefined val for var %s", Ssstr(var));
+    if (isundefined(val))
+      Error(vm, "undefined val for var %s", Ssstr(var));
     *stkvt(A+1) = val;
     break;
   }
@@ -3523,7 +3528,8 @@ void VM::execute0(CallFrame* frm)
     int A, B;getcode_setbvar(i, A, B);
     BoxVar* bv = lambda->vars->refbvar(A - 1);
     ValueT* val = singlevalue(this, stkvt(B), "set!");
-    Assert(this, !isundefined(val), "undefined val for var %s", Ssstr(bv->name));
+    if (isundefined(val))
+      Error(vm, "undefined val for var %s", Ssstr(bv->name));
     boxref(&call->outers[A])->val = *val;
     break;
   }
@@ -3532,10 +3538,12 @@ void VM::execute0(CallFrame* frm)
     ValueT* k = lambda->getk(target);
     SymPtr name = symref(k);
     ValueT* val = singlevalue(this, stkvt(from), "set!");
-    Assert(this, !isundefined(val), "undefined value to set! global variable %s", Ssstr(name));
+    if (isundefined(val))
+      Error(vm, "undefined value to set! global variable %s", Ssstr(name));
     HashTableObj* env = hashtableref(&call->outers[0]);
     ValueT dummy;
-    Assert(this, env->get(name, &dummy), "undefined global variable %s", Ssstr(name));
+    if (!env->get(name, &dummy))
+      Error(vm, "undefined global variable %s", Ssstr(name));
     env->set(this, name, val);
     *val = Svoidref;
     break;
@@ -3564,7 +3572,7 @@ void VM::execute0(CallFrame* frm)
   case OP_PROMISE: {
     int target;getcode_promise(i, target);
     ValueT* proc = stkvt(target);
-    AssertVT(this, isclosure(proc), proc, "internal error, not a closure in delay");
+    CheckArg(vm, isclosure(proc), "delay", proc, "internal error, not a closure");
     setpromise(proc, newpromise(this, closureref(proc)));
     break;
   }
@@ -3678,7 +3686,8 @@ void GlobalVM::makeseed()
   addbuff(buff, p, this);
   addbuff(buff, p, &h);
   addbuff(buff, p, &intern);
-  Assert(this, p == sizeof(buff), "internal makeseed error");
+  if (p != sizeof(buff))
+    Error(mainstk(), "internal makeseed error");
   seed = SCM::hash(buff, p, h);
   srand(h);
   Debug(Print("vm make seed %d time %d\n", seed, h));
@@ -3690,7 +3699,8 @@ void GlobalVM::regNative(const char* name, CProc f, int argn, bool rest)
   ValueT symvt;
   SymPtr sym = getintern()->internsym(name, &symvt);
   ValueT* existing = getgenv()->get(&symvt);
-  Assert(this, !existing, "key already exists %s", name);
+  if (existing != NULL)
+    Error(vm, "key already exists %s", name);
   Sgcvar1(this, cf);
   setnativeproc(cf, Sr4(vm, NativeProcObj, sym, f, argn, rest));
   getgenv()->set(vm, &symvt, cf);
@@ -3700,11 +3710,13 @@ void GlobalVM::regNative(const char* name, CProc f, int argn, bool rest)
 void GlobalVM::regComplex(const char* name, int id)
 {
   VM* vm = mainstk();
-  Assert(this, id >= 0 && id < NATIVE_COMPLEX_MAX, "wrong id of complex proc %d", id);
+  if (id < 0 || id >= NATIVE_COMPLEX_MAX)
+    Error(vm, "wrong id of complex proc %d", id);
   ValueT symvt;
   SymPtr sym = getintern()->internsym(name, &symvt);
   ValueT* existing = getgenv()->get(&symvt);
-  Assert(this, !existing, "key already exists %s", name);
+  if (existing != NULL)
+    Error(vm, "key already exists %s", name);
   Sgcvar1(this, cf);
   setnativeproc(cf, Sr2(this, NativeProcObj, sym, id));
   getgenv()->set(vm, &symvt, cf);
@@ -3880,7 +3892,8 @@ void* GlobalVM::shrinkvec(void* ptr, int *psize, int fn, int esize)
 {
   int olds = esize * (*psize);
   int news = esize * fn;
-  Assert(this, news <= olds, "error when shrink vector");
+  if (news > olds)
+    Error(mainstk(), "error when shrink vector");
   void* newptr = this->realloc(ptr, olds, news);
   *psize = fn;
   return newptr;
@@ -3891,7 +3904,8 @@ void* GlobalVM::growvec(void *ptr, int *psize, int ne, int esize, int limit, con
   int size = *psize;
   if (ne + 1 <= size)
     return ptr;
-  Assert(this, size < limit, "too many %s (limit: %d)", what, limit);
+  if (size >= limit)
+    Error(mainstk(), "too many %s (limit: %d)", what, limit);
   size *= 2;
   if (ne + 1 >= size)
     size *= 2;
@@ -3899,7 +3913,8 @@ void* GlobalVM::growvec(void *ptr, int *psize, int ne, int esize, int limit, con
     size = MINVEC_SIZE;
   if (size >= limit)
     size = limit;
-  Assert(this, ne + 1 <= size, "%s:reach limit need:%d size:%d limit:%d", what, ne, size, limit);
+  if (ne + 1 > size)
+    Error(mainstk(), "%s:reach limit need:%d size:%d limit:%d", what, ne, size, limit);
   void *newptr = this->realloc(ptr, (*psize) * esize, size * esize);
   *psize = size;
   return newptr;
