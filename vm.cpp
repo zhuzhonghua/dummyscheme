@@ -769,7 +769,8 @@ CallFrame* VM::newfrm(CallFrame* frm, ValueT* base, int argnum, int arity)
   else
     newfrm->base = newfrm->start = base;
   newfrm->top = newfrm->base + 1 + arity;
-  Assert(vm, newfrm->top < seg->end(), "alloc stack seg error in newfrm, arity: %d too big", arity);
+  if (newfrm->top >= seg->end())
+    Error(vm, "alloc stack seg error in newfrm, arity: %d too big", arity);
   return newfrm;
 }
 
@@ -835,7 +836,8 @@ void SGC::toDel(RefPtr ref)
 void SGC::startstep()
 {
   VM* vm = g->mainstk();
-  Assert(vm, state == GCSNone, "internal error %d", state);
+  if (state != GCSNone)
+    Error(vm, "internal error %d", state);
   CheckCond(vm, graylst == NULL, "internal error graylst not null");
   state = GCSNone + 1;
   //Stk(g)->startstep();
@@ -2256,7 +2258,8 @@ static void bindargs(VM* vm, ValueT* base, int argnum, bool argrest,
       base[1 + i] = *v;
     }
     ValueT* extra = scm_args_next(vm, args);
-    Assert(vm, extra == NULL, "%s: arity mismatch, provide more then need %d", fname, argnum);
+    if (extra != NULL)
+      Error(vm, "%s: arity mismatch, provide more then need %d", fname, argnum);
   }
 }
 
@@ -2276,11 +2279,13 @@ static void ensurearity(VM* vm, ValueT* base, int len, int argnum, bool argrest,
 {
   if (argrest)
   {
-    Assert(vm, len >= argnum - 1, "%s: arity mismatch, provide %d need at least %d", fname, len, argnum - 1);
+    if (len < argnum - 1)
+      Error(vm, "%s: arity mismatch, provide %d need at least %d", fname, len, argnum - 1);
     shrinkarity(vm, base, len, argnum);
   }
   else
-    Assert(vm, len == argnum, "%s: arity mismatch, provide %d need %d", fname, len, argnum);
+    if (len != argnum)
+      Error(vm, "%s: arity mismatch, provide %d need %d", fname, len, argnum);
 }
 
 static ValueT* singlevalue(VM* vm, ValueT* value, const char* who)
@@ -2346,21 +2351,22 @@ static void checkcallcc(VM* vm, CallFrame** frm, ValueT** procp, int* olen, Call
   ValueTArgs args;
   callargs(vm, base, len, callstate, &args);
   int argn = scm_args_count(vm, &args);
-  Assert(vm, argn == 1, "%s: needs only 1 argument", METHOD);
+  if (argn != 1)
+    Error(vm, "%s: needs only 1 argument", METHOD);
   ValueT* cc = scm_args_next(vm, &args);
   bool argrest = false;
   if (isclosure(cc))
   {
     ClosurePtr ccc = closureref(cc);
-    Assert(vm, ccc->lambda->argnum == 1 || (ccc->lambda->argnum == 2 && ccc->lambda->argrest),
-           "%s: closure object parameter wrong", METHOD);
+    if (!(ccc->lambda->argnum == 1 || (ccc->lambda->argnum == 2 && ccc->lambda->argrest)))
+      Error(vm, "%s: closure object parameter wrong", METHOD);
     argrest = ccc->lambda->argrest;
   }
   else if (isnativeproc(cc))
   {
     NativeProcObj* ccproc = nativeprocref(cc);
-    Assert(vm, ccproc->argnum == 1 || (ccproc->argnum == 2 && ccproc->argrest),
-           "%s: closure object parameter wrong", METHOD);
+    if (!(ccproc->argnum == 1 || (ccproc->argnum == 2 && ccproc->argrest)))
+      Error(vm, "%s: closure object parameter wrong", METHOD);
     argrest = ccproc->argrest;
   }
   else
@@ -2420,7 +2426,8 @@ static void callwithfile(VM* vm, ValueT* base, int len, CallFileInfo* info, cons
   ValueTArgs args;
   callargs(vm, base, len, callstate, &args);
   int argn = scm_args_count(vm, &args);
-  Assert(vm, argn == 2, "%s: needs 2 arguments, not %d", METHOD, argn);
+  if (argn != 2)
+    Error(vm, "%s: needs 2 arguments, not %d", METHOD, argn);
   ValueT* file = scm_args_next(vm, &args);
   ValueT* proc = scm_args_next(vm, &args);
   info->file = *file;
@@ -2431,16 +2438,16 @@ static void callwithfile(VM* vm, ValueT* base, int len, CallFileInfo* info, cons
   if (isnativeproc(proc))
   {
     NativeProcObj* ccproc = nativeprocref(proc);
-    Assert(vm, ccproc->argnum == -1 ||
-           ccproc->argnum == info->argnum ||
-           (ccproc->argnum == info->argnum+1 && ccproc->argrest),
-           "%s: closure object parameter wrong", METHOD);
+    if (!(ccproc->argnum == -1 ||
+          ccproc->argnum == info->argnum ||
+          (ccproc->argnum == info->argnum+1 && ccproc->argrest)))
+      Error(vm, "%s: closure object parameter wrong", METHOD);
   }
   else if (isclosure(proc))
   {
     ClosurePtr ccc = closureref(proc);
-    Assert(vm, ccc->lambda->argnum == info->argnum || (ccc->lambda->argnum == info->argnum+1 && ccc->lambda->argrest),
-           "%s: closure object parameter wrong", METHOD);
+    if (!(ccc->lambda->argnum == info->argnum || (ccc->lambda->argnum == info->argnum+1 && ccc->lambda->argrest)))
+      Error(vm, "%s: closure object parameter wrong", METHOD);
   }
   else
     CheckArg(vm, iscontinuation(proc), METHOD, proc, "not a closure");
@@ -2535,7 +2542,8 @@ static bool callforce(VM* vm, CallFrame* frm, ValueT* base, int* olen, CallAppSt
   ValueTArgs args;
   callargs(vm, base, len, state, &args);
   int argn = scm_args_count(vm, &args);
-  Assert(vm, argn == 1, "%s: needs 1 arguments, not %d", METHOD, argn);
+  if (argn != 1)
+    Error(vm, "%s: needs 1 arguments, not %d", METHOD, argn);
   ValueT* proc = scm_args_next(vm, &args);
   *olen = 0;
   if (ispromise(proc))
@@ -2567,14 +2575,14 @@ static void checkdywindlambda(VM* vm, ValueT* proc, const char* what)
   if (isnativeproc(proc))
   {
     NativeProcObj* ccproc = nativeprocref(proc);
-    Assert(vm, ccproc->argnum == 0 || (ccproc->argnum == 1 && ccproc->argrest),
-           "%s: need a closure obj", what);
+    if (!(ccproc->argnum == 0 || (ccproc->argnum == 1 && ccproc->argrest)))
+      Error(vm, "%s: need a closure obj", what);
   }
   else if (isclosure(proc))
   {
     ClosurePtr ccc = closureref(proc);
-    Assert(vm, ccc->lambda->argnum == 0 || (ccc->lambda->argnum == 1 && ccc->lambda->argrest),
-           "%s: need a closure obj", what);
+    if (!(ccc->lambda->argnum == 0 || (ccc->lambda->argnum == 1 && ccc->lambda->argrest)))
+      Error(vm, "%s: need a closure obj", what);
   }
   else
     ErrorVT(vm, proc, "%s, need a closure obj", what);
@@ -2588,7 +2596,8 @@ static void calldynamicwind(VM* vm, CallFrame* frm, ValueT* base, int* olen, Cal
   ValueTArgs args;
   callargs(vm, base, len, state, &args);
   int argn = scm_args_count(vm, &args);
-  Assert(vm, argn == 3, "%s: needs 3 arguments, not %d", METHOD, argn);
+  if (argn != 3)
+    Error(vm, "%s: needs 3 arguments, not %d", METHOD, argn);
   ValueT* before = scm_args_next(vm, &args);
   ValueT* body = scm_args_next(vm, &args);
   ValueT* after = scm_args_next(vm, &args);
@@ -2656,7 +2665,8 @@ static CallFrame* recallforce(VM* vm, CallFrame* frm, ValueT* base)
     frm->seg = seg;
     frm->base = seg->first();
     top = frm->base + 1 + newcall->lambda->top;
-    Assert(vm, top < seg->end(), "alloc stack seg error in ctorfrm, arity: %d too big", newcall->lambda->top);
+    if (top >= seg->end())
+      Error(vm, "alloc stack seg error in ctorfrm, arity: %d too big", newcall->lambda->top);
   }
   frm->top = top;
   for (int j = 0; j <= newcall->lambda->argnum; j++)
@@ -2745,7 +2755,8 @@ static CallFrame* ctorclosurefrm(VM* vm, bool istail, CallFrame* frm, ValueT* ba
       frm->seg = seg;
       frm->base = seg->first();
       top = frm->base + 1 + newcall->lambda->top;
-      Assert(vm, top < seg->end(), "alloc stack seg error in ctorfrm, arity: %d too big", newcall->lambda->top);
+      if (top >= seg->end())
+        Error(vm, "alloc stack seg error in ctorfrm, arity: %d too big", newcall->lambda->top);
     }
     frm->top = top;
     int j = 0;
@@ -2793,9 +2804,11 @@ static void placefirstargs(VM* vm, CallFrame* C0, LambdaPtr lambda, ValueTArgs* 
 {
     int n = scm_args_count(vm, args);
     if (lambda->argrest)
-      Assert(vm, n >= lambda->argnum - 1, "coroutine: arity mismatch, provide %d need at least %d", n, lambda->argnum - 1);
+      if (n < lambda->argnum - 1)
+        Error(vm, "coroutine: arity mismatch, provide %d need at least %d", n, lambda->argnum - 1);
     else
-      Assert(vm, n == lambda->argnum, "coroutine: arity mismatch, provide %d need %d", n, lambda->argnum);
+      if (n != lambda->argnum)
+        Error(vm, "coroutine: arity mismatch, provide %d need %d", n, lambda->argnum);
     int fixed = lambda->argrest ? lambda->argnum - 1 : lambda->argnum;
     for (int i = 0; i < fixed; i++)
       *(C0->base + 1 + i) = *scm_args_next(vm, args);
@@ -2864,7 +2877,8 @@ static CallComplexAct cocallresume(VM* vm, CallFrame** frm, ValueT** procp, int*
   ValueTArgs args;
   callargs(vm, base, *len, state, &args);
   int n = scm_args_count(vm, &args);
-  Assert(vm, n >= 1, "%s: needs at least 1 argument, not %d", METHOD, n);
+  if (n < 1)
+    Error(vm, "%s: needs at least 1 argument, not %d", METHOD, n);
   coarg = scm_args_next(vm, &args);
   CheckArg(vm, isstack(coarg), METHOD, coarg, "not a coroutine");
   costk = stackref(coarg);
@@ -2879,7 +2893,8 @@ static CallComplexAct cocallresume(VM* vm, CallFrame** frm, ValueT** procp, int*
 static CallComplexAct cocallyield(VM* vm, CallFrame** frm, ValueT** procp, int* len, CallAppState* state)
 {
   const static char* METHOD = "coroutine-yield";
-  Assert(vm, vm != G(vm)->mainstk(), "%s: yield outside a coroutine", METHOD);
+  if (vm == G(vm)->mainstk())
+    Error(vm, "%s: yield outside a coroutine", METHOD);
   ValueTArgs args;
   callargs(vm, *procp, *len, state, &args);
   return coyield(vm, frm, *procp, &args, state->istail);
@@ -2887,7 +2902,8 @@ static CallComplexAct cocallyield(VM* vm, CallFrame** frm, ValueT** procp, int* 
 
 static void applyviewinit(VM* vm, ValueT* base, int len, CallAppState* state)
 {
-  Assert(vm, len >= 2, "apply: arity mismatch, provide %d need at least 2", len);
+  if (len < 2)
+    Error(vm, "apply: arity mismatch, provide %d need at least 2", len);
   ValueT* L = base + len;
   CheckArg(vm, SCM::listp(L), "apply", L, "contract violation list?");
   args_init(&state->argv, base + 1, len - 1, L);
@@ -2949,9 +2965,9 @@ static CallComplexAct applynormalize(VM* vm, CallFrame** frmp, ValueT** procp, i
   int fixedn = (np && np->argrest && !np->iscomplex()) ? np->argnum - 1 : 0;
   int argn = scm_args_count(vm, argv);
   if (fixedn > 0)
-    Assert(vm, argn >= fixedn,
-           "%s: arity mismatch, provide %d need at least %d",
-           Ssstr(np->var), argn, fixedn);
+    if (argn < fixedn)
+      Error(vm, "%s: arity mismatch, provide %d need at least %d",
+            Ssstr(np->var), argn, fixedn);
 
   ValueT* dst = *procp + 1;
   for (int i = 0; i < fixedn; i++)
@@ -2998,7 +3014,8 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   }
   case NATIVE_COMPLEX_VALUES2LIST: {
     const static char* METHOD = "%values->list";
-    Assert(vm, *len == 1, "%s: needs 1 argument, not %d", METHOD, *len);
+    if (*len != 1)
+      Error(vm, "%s: needs 1 argument, not %d", METHOD, *len);
     ValueT* arg = *procp + 1;
     ValueT out;
     if (isvaluesobj(arg))
@@ -3054,9 +3071,9 @@ static CallNativeAct callnativeproc(VM* vm, CallFrame* frm, ValueT* proc, int le
   {
     for (int i = 1; i <= len; i++)
       proc[i] = *singlevalue(vm, proc + i, Ssstr(nproc->var));
-    Assert(vm, len >= nproc->argnum - 1,
-           "%s: arity mismatch, provide %d need at least %d",
-           Ssstr(nproc->var), len, nproc->argnum - 1);
+    if (len < nproc->argnum - 1)
+      Error(vm, "%s: arity mismatch, provide %d need at least %d",
+            Ssstr(nproc->var), len, nproc->argnum - 1);
     cursor.flat = proc + nproc->argnum;
     cursor.flatn = len - (nproc->argnum - 1);
     cursor.tail = NULL;
@@ -3176,7 +3193,8 @@ static CallAct callproc(VM* vm, CallFrame** frm, ValueT* proc, int len, bool ist
   }
   else if (iscontinuation(proc))
   {
-    Assert(vm, len == 1, "return error in call continuation, len=%d", len);
+    if (len != 1)
+      Error(vm, "return error in call continuation, len=%d", len);
     ContinuationPtr cont = continuationref(proc);
     unwinddywindchain(vm, cont->dywind);
     if (cont->dystage == DW_BEFORE || cont->dystage == DW_AFTER)
@@ -3437,7 +3455,8 @@ void VM::execute0(CallFrame* frm)
     SymPtr name = symref(k);
     ValueT val;
     HashTableObj* env = hashtableref(&call->outers[0]);
-    Assert(vm, env->get(name, &val), "undefined global var %s", Ssstr(name));
+    if (!env->get(name, &val))
+      Error(vm, "undefined global var %s", Ssstr(name));
     *stkvt(target) = val;
     break;
   }
@@ -3748,13 +3767,15 @@ static ValueT scm_stub_eval(VM* vm, ValueTArgs* args)
   ReserveStack _reservestk_(vm);
   Sgcvar2(vm, expr, fn);
   ValueT* first = scm_args_next(vm, args);
-  Assert(vm, first != NULL, "%s: expected 1 or 2 arguments", METHOD);
+  if (first == NULL)
+    Error(vm, "%s: expected 1 or 2 arguments", METHOD);
   *expr = *first;
   ValueT* env = NULL;
   if (!scm_args_empty(args))
   {
     env = scm_args_next(vm, args);
-    Assert(vm, scm_args_empty(args), "%s: expected 1 or 2 arguments", METHOD);
+    if (!scm_args_empty(args))
+      Error(vm, "%s: expected 1 or 2 arguments", METHOD);
     CheckArg(vm, ishashtable(env), METHOD, env, "not an environment (hash-table)");
     /* The global table has no metatable of its own to point at, and one that
        points at itself would recurse: a copy of it given as a value is still
@@ -4172,8 +4193,10 @@ ValueT GlobalVM::call(const char* name, ValueT** argv, int argc)
   ValueT symvt;
   SymPtr sym = strintern(name, &symvt);
   ValueT* proc = getgenv()->get(&symvt);
-  Assert(vm, proc, "undefined global var %s", name);
-  Assert(vm, !iscontinuation(proc), "call: continuation %s not supported", name);
+  if (proc == NULL)
+    Error(vm, "undefined global var %s", name);
+  if (iscontinuation(proc))
+    Error(vm, "call: continuation %s not supported", name);
   return SCM::invokecall(vm, proc, argv, argc);
 }
 
@@ -4924,7 +4947,8 @@ Lbuffer::Lbuffer(VM* v):vm(v)
   size = INIT_LEN;
   count = 0;
   buf = (char*)vm->alloc(INIT_LEN);
-  Assert(vm, buf, "out of memory alloc fail, %d", size);
+  if (buf == NULL)
+    Error(vm, "out of memory alloc fail, %d", size);
 }
 
 void Lbuffer::close()
@@ -4949,7 +4973,8 @@ void Lbuffer::put(char c)
   {
     int ns = size * 2;
     buf = (char*)vm->realloc(buf, size, ns);
-    Assert(vm, buf, "out of memory realloc fail, old:%d, new:%d", size, ns);
+    if (buf == NULL)
+      Error(vm, "out of memory realloc fail, old:%d, new:%d", size, ns);
     size = ns;
   }
   buf[count++] = c;
