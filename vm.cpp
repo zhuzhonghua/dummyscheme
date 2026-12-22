@@ -2275,9 +2275,27 @@ static CallFrame* cowfrm(VM* vm, CallFrame* src)
 }
 
 static bool framereserve(VM* vm, CallFrame** frmp, int slots,
-                         ValueT** refs, int nrefs)
+                         ValueT** procp, ValueTArgs* argv)
 {
-  return false;
+  CallFrame* frm = *frmp;
+  StackSegment* seg = frm->seg;
+  if (seg != NULL && frm->base + slots < seg->end())
+    return false;
+  ValueT* ob = frm->base;
+  ValueT* ot = frm->top;
+  int topoff = (int)(ot - ob);
+  StackSegment* nseg = G(vm)->newsegment(slots + 1);
+  ValueT* nb = nseg->first();
+  for (int i = 0; i < topoff; i++)
+    nb[i] = ob[i];
+  frm->seg = nseg;
+  frm->base = nb;
+  frm->top = nb + topoff;
+  *procp = nb + (*procp - ob);
+  argv->flat = nb + (argv->flat - ob);
+  if (argv->tail >= ob && argv->tail < ot)
+    argv->tail = nb + (argv->tail - ob);
+  return true;
 }
 
 static void checkcallcc(VM* vm, CallFrame** frm, ValueT** procp, int* olen, CallAppState* callstate)
@@ -2837,14 +2855,13 @@ static void applyviewinit(VM* vm, ValueT* base, int len, CallAppState* state)
   state->argvready = true;
 }
 
-static void applyflatpeel(VM* vm, CallFrame* frm, ValueT** procp, int* lenp, CallAppState* state)
+static void applyflatpeel(VM* vm, CallFrame** frmp, ValueT** procp, int* lenp, CallAppState* state)
 {
   ValueTArgs* argv = &state->argv;
 
   int restn = scm_args_count(vm, argv);
   Assert(vm, restn >= 1, "internal error, apply peel without tail");
-  if (*procp + restn > frm->seg->end())
-    Error(vm, "apply: stack segment overflow");
+  framereserve(vm, frmp, (int)(*procp - (*frmp)->base) + restn, procp, argv);
 
   ValueT* dst = *procp + 1;
   ValueT* newtail = NULL;
@@ -2859,15 +2876,15 @@ static void applyflatpeel(VM* vm, CallFrame* frm, ValueT** procp, int* lenp, Cal
   Assert(vm, newtail != NULL, "internal error, apply peel empty rest");
   AssertVT(vm, SCM::listp(newtail), newtail, "apply: contract violation list?");
 
-  if (frm->top < dst)
-    frm->top = dst;
+  if ((*frmp)->top < dst)
+    (*frmp)->top = dst;
 
   args_init(argv, *procp + 1, restn - 1, newtail);
   state->argvready = true;
   *lenp = restn - 1;
 }
 
-static CallComplexAct applynormalize(VM* vm, CallFrame* frm, ValueT** procp, int* lenp, CallAppState* state)
+static CallComplexAct applynormalize(VM* vm, CallFrame** frmp, ValueT** procp, int* lenp, CallAppState* state)
 {
   if (!state->argvready)
     applyviewinit(vm, *procp, *lenp, state);
@@ -2878,7 +2895,7 @@ static CallComplexAct applynormalize(VM* vm, CallFrame* frm, ValueT** procp, int
   if (isnativeproc(g) && nativeprocref(g)->complexid == NATIVE_COMPLEX_APPLY)
   {
     **procp = *g;
-    applyflatpeel(vm, frm, procp, lenp, state);
+    applyflatpeel(vm, frmp, procp, lenp, state);
     return CALL_COMPLEX_RECALL;
   }
 
@@ -2901,8 +2918,8 @@ static CallComplexAct applynormalize(VM* vm, CallFrame* frm, ValueT** procp, int
   for (int i = 0; i < fixedn; i++)
     *dst++ = *scm_args_next(vm, argv);
 
-  if (frm->top < dst)
-    frm->top = dst;
+  if ((*frmp)->top < dst)
+    (*frmp)->top = dst;
   state->argvready = true;
   return CALL_COMPLEX_RECALL;
 }
@@ -3013,7 +3030,7 @@ static CallComplexAct callcomplexproc(VM* vm, CallFrame** frm, ValueT** procp, i
   NativeProcObj* nproc = nativeprocref(*procp);
   switch(nproc->complexid) {
   case NATIVE_COMPLEX_APPLY: {
-    return applynormalize(vm, *frm, procp, len, state);
+    return applynormalize(vm, frm, procp, len, state);
   }
   case NATIVE_COMPLEX_CALLCC: {
     checkcallcc(vm, frm, procp, len, state);
@@ -3629,9 +3646,15 @@ void VM::execute0(CallFrame* frm)
                        SCM_HOOKTAILCALL : SCM_HOOKCALL, -1, frm);
       goto loop;
     case CALLACT_TAILRET:
+      if (frm != before || base != frm->base)
+      {
+        base = frm->base;
+        call = closureref(base);
+        lambda = call->lambda;
+      }
       goto retlab;
     case CALLACT_DONE:
-      if (frm != before)
+      if (frm != before || base != frm->base)
       {
         base = frm->base;
         call = closureref(base);
