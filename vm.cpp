@@ -147,6 +147,16 @@ void AssertArgPair(VM* vm, ValueT* p, const char* op)
   throw scm_errf(vm, "%s: not a pair", op);
 }
 
+void CheckArgFail(VM* vm, const char* op, const char* msg)
+{
+  throw scm_errf(vm, "%s: %s", op, msg);
+}
+
+void CheckCondFail(VM* vm, const char* msg)
+{
+  throw scm_errf(vm, "%s", msg);
+}
+
 void Error(VM* vm, const char* fmt, ...)
 {
   va_list ap;

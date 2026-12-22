@@ -137,6 +137,14 @@ void AssertVT2(VM* vm, bool cond, ValueT* vt, ValueT* vt2, const char* fmt, ...)
 void AssertArg(VM* vm, bool cond, const char* op, ValueT* vt, const char* fmt, ...);
 void AssertArgPair(VM* vm, ValueT* p, const char* op);
 
+void CheckArgFail(VM* vm, const char* op, const char* msg);
+#define CheckArg(vm, cond, op, msg) \
+  ((void)((cond) || (CheckArgFail((vm), (op), (msg)), 0)))
+
+void CheckCondFail(VM* vm, const char* msg);
+#define CheckCond(vm, cond, msg) \
+  ((void)((cond) || (CheckCondFail((vm), (msg)), 0)))
+
 /* unconditional error reporting. */
 void Error(VM* vm, const char* fmt, ...);
 void ErrorVT(VM* vm, ValueT* vt, const char* fmt, ...);
