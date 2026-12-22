@@ -8,7 +8,7 @@ static OutputPortObj* getoportrest(VM* vm, ValueTArgs* args, const char* METHOD)
   ValueT* ovt = scm_args_next(vm, args);
   if (ovt == NULL)
     return NULL;
-  AssertVT(vm, isoport(ovt), ovt, "%s: not a output-port", METHOD);
+  CheckArg(vm, isoport(ovt), METHOD, ovt, "not a output-port");
   Assert(vm, scm_args_empty(args), "%s: too much arguments", METHOD);
   return oportref(ovt);
 }
@@ -18,7 +18,7 @@ static InputPortObj* getiportrest(VM* vm, ValueTArgs* args, const char* METHOD)
   ValueT* ivt = scm_args_next(vm, args);
   if (ivt == NULL)
     return NULL;
-  AssertVT(vm, isiport(ivt), ivt, "%s: not a input-port", METHOD);
+  CheckArg(vm, isiport(ivt), METHOD, ivt, "not a input-port");
   Assert(vm, scm_args_empty(args), "%s: too much arguments", METHOD);
   return iportref(ivt);
 }
@@ -98,7 +98,7 @@ static ValueT scm_stub_display(VM* vm, ValueT* p, ValueTArgs* args)
 
 static ValueT scm_stub_load(VM* vm, ValueT* p)
 {
-  AssertArg(vm, isstr(p), "load", p, "not a string");
+  CheckArg(vm, isstr(p), "load", p, "not a string");
   vm->loadfile(Ssstr(strref(p)));
 
   return Svoidref;
@@ -260,7 +260,7 @@ static bool require_searchpath(const char* name, const char* path,
 static ValueT scm_stub_require(VM* vm, ValueT* p)
 {
   static const char* METHOD = "require";
-  AssertArg(vm, isstr(p), METHOD, p, "not a string");
+  CheckArg(vm, isstr(p), METHOD, p, "not a string");
 
   const char* name = Ssstr(strref(p));
 
@@ -302,7 +302,7 @@ static ValueT scm_stub_require(VM* vm, ValueT* p)
 static ValueT scm_stub_require_clear(VM* vm, ValueT* p)
 {
   static const char* METHOD = "require-clear!";
-  AssertArg(vm, isstr(p), METHOD, p, "not a string");
+  CheckArg(vm, isstr(p), METHOD, p, "not a string");
 
   const char* name = Ssstr(strref(p));
 
@@ -323,7 +323,7 @@ static ValueT scm_stub_require_path(VM* vm)
 static ValueT scm_stub_require_path_set(VM* vm, ValueT* p)
 {
   static const char* METHOD = "require-path!";
-  AssertArg(vm, isstr(p), METHOD, p, "not a string");
+  CheckArg(vm, isstr(p), METHOD, p, "not a string");
   require_set_path(vm, Ssstr(strref(p)));
   return Svoidref;
 }
@@ -346,7 +346,7 @@ static ValueT scm_stub_portp(VM* vm, ValueT* p)
 static ValueT scm_stub_open_input_file(VM* vm, ValueT* fname)
 {
   const static char* METHOD = "open-input-file";
-  AssertVT(vm, isstr(fname), fname, "%s: not a string", METHOD);
+  CheckArg(vm, isstr(fname), METHOD, fname, "not a string");
   StrPtr fn = strref(fname);
   const char* filename = Ssstr(fn);
   FILE* fhandle = fopen(filename, "r");
@@ -366,7 +366,7 @@ static ValueT scm_stub_open_input_file(VM* vm, ValueT* fname)
 static ValueT scm_stub_open_output_file(VM* vm, ValueT* fname)
 {
   const static char* METHOD = "open-output-file";
-  AssertVT(vm, isstr(fname), fname, "%s: not a string", METHOD);
+  CheckArg(vm, isstr(fname), METHOD, fname, "not a string");
   StrPtr fn = strref(fname);
   const char* filename = Ssstr(fn);
   FILE* fhandle = fopen(filename, "w");
@@ -386,7 +386,7 @@ static ValueT scm_stub_open_output_file(VM* vm, ValueT* fname)
 static ValueT scm_stub_close_input_port(VM* vm, ValueT* vt)
 {
   const static char* METHOD = "close-input-port";
-  AssertVT(vm, isiport(vt), vt, "%s: not a port", METHOD);
+  CheckArg(vm, isiport(vt), METHOD, vt, "not a port");
   InputPortObj* iport = iportref(vt);
   iport->close();
   return Svoidref;
@@ -395,7 +395,7 @@ static ValueT scm_stub_close_input_port(VM* vm, ValueT* vt)
 static ValueT scm_stub_close_output_port(VM* vm, ValueT* vt)
 {
   const static char* METHOD = "close-output-port";
-  AssertVT(vm, isoport(vt), vt, "%s: not a output port", METHOD);
+  CheckArg(vm, isoport(vt), METHOD, vt, "not a output port");
   OutputPortObj* oport = oportref(vt);
   oport->close();
   return Svoidref;
@@ -490,7 +490,7 @@ static ValueT scm_stub_char_readyp(VM* vm, ValueTArgs* args)
 static ValueT scm_stub_write_char(VM* vm, ValueT* cvt, ValueTArgs* args)
 {
   const static char* METHOD = "write-char";
-  AssertVT(vm, ischar(cvt), cvt, "%s: not a char", METHOD);
+  CheckArg(vm, ischar(cvt), METHOD, cvt, "not a char");
   OutputPortObj* oport = getoportrest(vm, args, METHOD);
   char c = vtchar(cvt);
   if (oport)
@@ -508,7 +508,7 @@ static ValueT scm_stub_eof_objp(VM* vm, ValueT* vt)
 static ValueT scm_stub_open_input_string(VM* vm, ValueT* s)
 {
   const static char* METHOD = "open-input-string";
-  AssertVT(vm, isstr(s), s, "%s: not a string", METHOD);
+  CheckArg(vm, isstr(s), METHOD, s, "not a string");
   InputPortStrObj* iport = NULL;
   ValueT ret;
   setiport(&ret, iport = Sr0(vm, InputPortStrObj));
@@ -526,9 +526,9 @@ static ValueT scm_stub_open_output_string(VM* vm)
 static ValueT scm_stub_get_output_string(VM* vm, ValueT* port)
 {
   const static char* METHOD = "get-output-string";
-  AssertVT(vm, isoport(port), port, "%s: not an output port", METHOD);
+  CheckArg(vm, isoport(port), METHOD, port, "not an output port");
   OutputPortStrObj* oport = dynamic_cast<OutputPortStrObj*>(oportref(port));
-  AssertVT(vm, oport != NULL, port, "%s: not a string output port", METHOD);
+  CheckArg(vm, oport != NULL, METHOD, port, "not a string output port");
   StrObj* str = oport->getstr(vm);
   ValueT ret;
   setstr(&ret, str);
