@@ -212,7 +212,7 @@ ValueT HashTableObj::next(VM* vm, ValueT* kv)
     i = -1;
   else
   {
-    AssertVT(vm, ispair(kv), kv, "%s: not a pair or #f", METHOD);
+    CheckArg(vm, ispair(kv), METHOD, kv, "not a pair or #f");
     ValueT key = *Scar(kv);
     int k = arrayindex(&key);
     if (k >= 1 && k <= sizearray)
@@ -271,7 +271,7 @@ void HashTableObj::insertkey(ValueT* key, ValueT* val)
   {
     TableNode* othern = mainposition(&mp->key);
     TableNode* freen = getfreepos();
-    Assert(vm, freen, "hash table internal error: no free node");
+    CheckCond(vm, freen, "hash table internal error: no free node");
     if (othern != mp)
     {
       while (othern->next != mp)
@@ -606,17 +606,17 @@ ValueT SCMTable::maketable(VM* vm)
 ValueT SCMTable::ref(VM* vm, ValueT* ht, ValueT* key)
 {
   static const char* METHOD = "hash-table-ref";
-  AssertArg(vm, ishashtable(ht), METHOD, ht, " is not a hash-table");
+  CheckArg(vm, ishashtable(ht), METHOD, ht, "is not a hash-table");
   HashTableObj* table = hashtableref(ht);
   ValueT* slot = table->get(key);
-  AssertVT(vm, slot && !isundefined(slot), key, "%s: key not found", METHOD);
+  CheckArg(vm, slot && !isundefined(slot), METHOD, key, "key not found");
   return *slot;
 }
 
 bool SCMTable::exists(VM* vm, ValueT* ht, ValueT* key)
 {
   static const char* METHOD = "hash-table-exists?";
-  AssertArg(vm, ishashtable(ht), METHOD, ht, " is not a hash-table");
+  CheckArg(vm, ishashtable(ht), METHOD, ht, "is not a hash-table");
   ValueT* slot = hashtableref(ht)->get(key);
   return slot && !isundefined(slot);
 }
@@ -624,7 +624,7 @@ bool SCMTable::exists(VM* vm, ValueT* ht, ValueT* key)
 void SCMTable::set(VM* vm, ValueT* ht, ValueT* key, ValueT* val)
 {
   static const char* METHOD = "hash-table-set!";
-  AssertArg(vm, ishashtable(ht), METHOD, ht, " is not a hash-table");
+  CheckArg(vm, ishashtable(ht), METHOD, ht, "is not a hash-table");
   HashTableObj* table = hashtableref(ht);
   table->set(vm, key, val);
 }
@@ -655,14 +655,14 @@ static ValueT scm_stub_hash_table_set(VM* vm, ValueT* ht, ValueT* key, ValueT* v
 static ValueT scm_stub_hash_table_delete(VM* vm, ValueT* ht, ValueT* key)
 {
   static const char* METHOD = "hash-table-delete!";
-  AssertArg(vm, ishashtable(ht), METHOD, ht, " is not a hash-table");
+  CheckArg(vm, ishashtable(ht), METHOD, ht, "is not a hash-table");
   return frombool(hashtableref(ht)->remove(vm, key));
 }
 
 static ValueT scm_stub_hash_table_next(VM* vm, ValueT* ht, ValueT* kv)
 {
   static const char* METHOD = "hash-table-next";
-  AssertArg(vm, ishashtable(ht), METHOD, ht, " is not a hash-table");
+  CheckArg(vm, ishashtable(ht), METHOD, ht, "is not a hash-table");
   HashTableObj* table = hashtableref(ht);
   return table->next(vm, kv);
 }
