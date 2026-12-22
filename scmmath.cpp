@@ -1369,7 +1369,7 @@ static ValueT scm_stub_rationalize(VM* vm, ValueT* x, ValueT* y)
 
 #define SCM_STUB_SIN_COS(name) static                       \
  ValueT scm_stub_## name(VM* vm, ValueT* z) {               \
- AssertArg(vm, isnumber(z), #name, z, " not a number");     \
+ CheckArg(vm, isnumber(z), #name, z, "not a number");       \
  ValueT out;                                                \
  if (isnumi(z)) setnumreal(&out, std:: name (numi(z)));  \
  else if (isnumreal(z))                                     \
@@ -2002,17 +2002,17 @@ static bool scm_readnum(VM* vm, ReadNumState* state, ValueT* out)
 static ValueT scm_stub_string2number(VM* vm, ValueT* z, ValueTArgs* args)
 {
   static const char* METHOD = "string->number";
-  AssertVT(vm, isstr(z), z, "%s: not a string", METHOD);
+  CheckArg(vm, isstr(z), METHOD, z, "not a string");
   int len = vtstrlen(z);
   if (len <= 0) return Sfalseref;
   int radix = 10;
   ValueT* ra = scm_args_next(vm, args);
   if (ra != NULL)
   {
-    AssertVT(vm, isnumi(ra), ra, "%s: not an integer", METHOD);
+    CheckArg(vm, isnumi(ra), METHOD, ra, "not an integer");
     radix = numi(ra);
-    AssertVT(vm, radix == 2 || radix == 8 || radix == 10 || radix == 16,
-             ra, "%s: not an integer", METHOD);
+    CheckArg(vm, radix == 2 || radix == 8 || radix == 10 || radix == 16,
+             METHOD, ra, "not an integer");
   }
   Sgcvar2(vm, out, bigval);
   const char* cstr = vtstr(z);
@@ -2104,15 +2104,15 @@ static void scm_real2str(Lbuffer* numbuf, scm_float num)
 static ValueT scm_stub_number2string(VM* vm, ValueT* z, ValueTArgs* args)
 {
   static const char* METHOD = "number->string";
-  AssertVT(vm, isnumber(z), z, "%s: not a number", METHOD);
+  CheckArg(vm, isnumber(z), METHOD, z, "not a number");
   int radix = 10;
   ValueT* ra = scm_args_next(vm, args);
   if (ra != NULL)
   {
-    AssertVT(vm, isnumi(ra), ra, "%s: not an integer", METHOD);
+    CheckArg(vm, isnumi(ra), METHOD, ra, "not an integer");
     radix = numi(ra);
-    AssertVT(vm, radix == 2 || radix == 8 || radix == 10 || radix == 16,
-             ra, "%s: not an integer", METHOD);
+    CheckArg(vm, radix == 2 || radix == 8 || radix == 10 || radix == 16,
+             METHOD, ra, "not an integer");
   }
   Lbuffer numbuf(vm);
   if (isnumi(z))
