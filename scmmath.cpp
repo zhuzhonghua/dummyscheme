@@ -2588,7 +2588,7 @@ static ValueT scm_stub_integerp(VM* vm, ValueT* p)
 static ValueT scm_stub_zerop(VM* vm, ValueT* p)
 {
   static const char* METHOD = "zero?";
-  AssertVT(vm, isnumber(p), p,"%s: not a number", METHOD);
+  CheckArg(vm, isnumber(p), METHOD, p, "not a number");
   return frombool(SCMMath::isnumzero(vm, p));
 }
 
@@ -2599,7 +2599,7 @@ static ValueT scm_stub_evenp(VM* vm, ValueT* p)
     return frombool(numi(p) % 2 == 0);
   if (isnumbig(p))
     return frombool((numbigref(p)->data[0] & 1) == 0);
-  AssertArg(vm, false, METHOD_NAME, p, " not an integer");
+  CheckArg(vm, false, METHOD_NAME, p, "not an integer");
   return Sfalseref;
 }
 
@@ -2610,7 +2610,7 @@ static ValueT scm_stub_oddp(VM* vm, ValueT* p)
     return frombool(numi(p) % 2 != 0);
   if (isnumbig(p))
     return frombool((numbigref(p)->data[0] & 1) != 0);
-  AssertArg(vm, false, METHOD_NAME, p, " not an integer");
+  CheckArg(vm, false, METHOD_NAME, p, "not an integer");
   return Sfalseref;
 }
 
@@ -2644,7 +2644,7 @@ static scm_int bitop_ash(scm_int x, scm_int y)
 static ValueT scm_stub_bitwise_not(VM* vm, ValueT* p)
 {
   static const char* METHOD = "bitwise-not";
-  AssertArg(vm, isnumi(p), METHOD, p, " not an integer");
+  CheckArg(vm, isnumi(p), METHOD, p, "not an integer");
   ValueT out;
   setnumi(&out, (scm_int)~(scm_uint)numi(p));
   return out;
@@ -2657,7 +2657,7 @@ static ValueT scm_stub_bitwise_and(VM* vm, ValueT* p, ValueTArgs* args)
   ValueT* cur = p;
   for (;;)
   {
-    AssertArg(vm, isnumi(cur), METHOD, cur, " not an integer");
+    CheckArg(vm, isnumi(cur), METHOD, cur, "not an integer");
     acc &= (scm_uint)numi(cur);
     cur = scm_args_next(vm, args);
     if (cur == NULL) break;
@@ -2674,7 +2674,7 @@ static ValueT scm_stub_bitwise_ior(VM* vm, ValueT* p, ValueTArgs* args)
   ValueT* cur = p;
   for (;;)
   {
-    AssertArg(vm, isnumi(cur), METHOD, cur, " not an integer");
+    CheckArg(vm, isnumi(cur), METHOD, cur, "not an integer");
     acc |= (scm_uint)numi(cur);
     cur = scm_args_next(vm, args);
     if (cur == NULL) break;
@@ -2691,7 +2691,7 @@ static ValueT scm_stub_bitwise_xor(VM* vm, ValueT* p, ValueTArgs* args)
   ValueT* cur = p;
   for (;;)
   {
-    AssertArg(vm, isnumi(cur), METHOD, cur, " not an integer");
+    CheckArg(vm, isnumi(cur), METHOD, cur, "not an integer");
     acc ^= (scm_uint)numi(cur);
     cur = scm_args_next(vm, args);
     if (cur == NULL) break;
