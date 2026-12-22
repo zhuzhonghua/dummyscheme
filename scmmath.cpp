@@ -920,7 +920,7 @@ static void numdivide(VM* vm, ValueT* out, ValueT* a1, ValueT* a2)
 static ValueT scm_stub_numerator(VM* vm, ValueT* p)
 {
   static const char* METHOD_NAME = "numerator";
-  AssertVT(vm, isnumratio(p), p, "%s: not a ratio num", METHOD_NAME);
+  CheckArg(vm, isnumratio(p), METHOD_NAME, p, "not a ratio num");
   ValueT out;
   setnumi(&out, numrationu(p));
   return out;
@@ -929,7 +929,7 @@ static ValueT scm_stub_numerator(VM* vm, ValueT* p)
 static ValueT scm_stub_denominator(VM* vm, ValueT* p)
 {
   static const char* METHOD_NAME = "denominator";
-  Assert(vm, isnumratio(p), "%s: not a ratio num", METHOD_NAME);
+  CheckArg(vm, isnumratio(p), METHOD_NAME, p, "not a ratio num");
   ValueT out;
   setnumi(&out, numratiode(p));
   return out;
@@ -938,18 +938,18 @@ static ValueT scm_stub_denominator(VM* vm, ValueT* p)
 static ValueT scm_stub_quotient(VM* vm, ValueT* p1, ValueT* p2)
 {
   static const char* METHOD = "quotient";
-  AssertVT(vm, isnumi(p1) || isnumbig(p1), p1, "%s: needs an integer", METHOD);
-  AssertVT(vm, isnumi(p2) || isnumbig(p2), p2, "%s: needs an integer", METHOD);
+  CheckArg(vm, isnumi(p1) || isnumbig(p1), METHOD, p1, "needs an integer");
+  CheckArg(vm, isnumi(p2) || isnumbig(p2), METHOD, p2, "needs an integer");
   if (isnumi(p1) && isnumi(p2))
   {
-    AssertVT(vm, numi(p2) != 0, p2, "%s: non-zero value needed", METHOD);
+    CheckArg(vm, numi(p2) != 0, METHOD, p2, "non-zero value needed");
     ValueT out;
     setnumi(&out, numi(p1) / numi(p2));
     return out;
   }
   Sgcvar2(vm, n1, n2);
   numsynctype(vm, n1, n2, p1, p2);
-  AssertVT(vm, !numbigref(n2)->iszero(), n2, "%s: non-zero value needed", METHOD);
+  CheckArg(vm, !numbigref(n2)->iszero(), METHOD, n2, "non-zero value needed");
   char sign_a = numbigref(n1)->sign;
   char sign_b = numbigref(n2)->sign;
   NumBigObj* q = NULL;
@@ -964,11 +964,11 @@ static ValueT scm_stub_quotient(VM* vm, ValueT* p1, ValueT* p2)
 static ValueT scm_stub_modulo(VM* vm, ValueT* p1, ValueT* p2)
 {
   static const char* METHOD = "modulo";
-  AssertVT(vm, isnumi(p1) || isnumbig(p1), p1, "%s: needs an integer", METHOD);
-  AssertVT(vm, isnumi(p2) || isnumbig(p2), p2, "%s: needs an integer", METHOD);
+  CheckArg(vm, isnumi(p1) || isnumbig(p1), METHOD, p1, "needs an integer");
+  CheckArg(vm, isnumi(p2) || isnumbig(p2), METHOD, p2, "needs an integer");
   if (isnumi(p1) && isnumi(p2))
   {
-    AssertVT(vm, numi(p2) != 0, p2, "%s: non-zero value needed", METHOD);
+    CheckArg(vm, numi(p2) != 0, METHOD, p2, "non-zero value needed");
     scm_int a = numi(p1), b = numi(p2);
     scm_int rem = a % b;
     if (rem != 0 && (rem < 0) != (b < 0))
@@ -979,7 +979,7 @@ static ValueT scm_stub_modulo(VM* vm, ValueT* p1, ValueT* p2)
   }
   Sgcvar4(vm, n1, n2, rvt, tmpvt);
   numsynctype(vm, n1, n2, p1, p2);
-  AssertVT(vm, !numbigref(n2)->iszero(), n2, "%s: non-zero value needed", METHOD);
+  CheckArg(vm, !numbigref(n2)->iszero(), METHOD, n2, "non-zero value needed");
   char sign_a = numbigref(n1)->sign;
   char sign_b = numbigref(n2)->sign;
   NumBigObj* r = SCM::numbigmod(vm, numbigref(n1), numbigref(n2));
@@ -1006,11 +1006,11 @@ static ValueT scm_stub_modulo(VM* vm, ValueT* p1, ValueT* p2)
 static ValueT scm_stub_remainder(VM* vm, ValueT* p1, ValueT* p2)
 {
   static const char* METHOD = "remainder";
-  AssertVT(vm, isnumi(p1) || isnumbig(p1), p1, "%s: needs an integer", METHOD);
-  AssertVT(vm, isnumi(p2) || isnumbig(p2), p2, "%s: needs an integer", METHOD);
+  CheckArg(vm, isnumi(p1) || isnumbig(p1), METHOD, p1, "needs an integer");
+  CheckArg(vm, isnumi(p2) || isnumbig(p2), METHOD, p2, "needs an integer");
   if (isnumi(p1) && isnumi(p2))
   {
-    AssertVT(vm, numi(p2) != 0, p2, "%s: non-zero value needed", METHOD);
+    CheckArg(vm, numi(p2) != 0, METHOD, p2, "non-zero value needed");
     scm_int rem = abs(numi(p1)) % abs(numi(p2));
     if (numi(p1) < 0)
       rem = -rem;
@@ -1021,7 +1021,7 @@ static ValueT scm_stub_remainder(VM* vm, ValueT* p1, ValueT* p2)
   // Bignum path: remainder has sign of dividend
   Sgcvar2(vm, n1, n2);
   numsynctype(vm, n1, n2, p1, p2);
-  AssertVT(vm, !numbigref(n2)->iszero(), n2, "%s: non-zero value needed", METHOD);
+  CheckArg(vm, !numbigref(n2)->iszero(), METHOD, n2, "non-zero value needed");
   NumBigObj* r = SCM::numbigmod(vm, numbigref(n1), numbigref(n2));
   if (!r->iszero())
     r->sign = numbigref(n1)->sign;
