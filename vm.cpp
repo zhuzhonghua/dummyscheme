@@ -98,56 +98,6 @@ static const char* scm_errf(VM* vm, const char* fmt, ...)
     va_end(ap);                                 \
     throw err; }
 
-void Assert(VM* vm, bool cond, const char* fmt, ...)
-{
-  if (cond) return;
-  va_list ap;
-  throwscm(vm, fmt, ap);
-}
-
-void Assert(GlobalVM* g, bool cond, const char* fmt, ...)
-{
-  if (cond) return;
-  va_list ap;
-  throwscm(g->mainstk(), fmt, ap);
-}
-
-void AssertVT(VM* vm, bool cond, ValueT* vt, const char* fmt, ...)
-{
-  if (cond) return;
-  (void)vt;
-  va_list ap;
-  throwscm(vm, fmt, ap);
-}
-
-void AssertVT2(VM* vm, bool cond, ValueT* vt, ValueT* vt2, const char* fmt, ...)
-{
-  if (cond) return;
-  (void)vt;
-  (void)vt2;
-  va_list ap;
-  throwscm(vm, fmt, ap);
-}
-
-void AssertArg(VM* vm, bool cond, const char* op, ValueT* vt, const char* fmt, ...)
-{
-  if (cond) return;
-  (void)vt;
-  char buf[SCM_ERRBUF_SIZE] = {0};
-  va_list ap;
-  va_start(ap, fmt);
-  vsnprintf(buf, sizeof(buf), fmt, ap);
-  va_end(ap);
-  throw scm_errf(vm, "%s: %s", op, buf);
-}
-
-void AssertArgPair(VM* vm, ValueT* p, const char* op)
-{
-  if (ispair(p)) return;
-  (void)p;
-  throw scm_errf(vm, "%s: not a pair", op);
-}
-
 static const char* checktypename(VM* vm, ValueT* vt)
 {
   switch (vttype(vt)) {

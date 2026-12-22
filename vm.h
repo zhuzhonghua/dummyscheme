@@ -130,13 +130,6 @@ void Print(const char* fmt, ...);
 
 #define SCM_ERRBUF_SIZE 1024
 
-void Assert(VM* vm, bool cond, const char* fmt, ...);
-void Assert(GlobalVM* g, bool cond, const char* fmt, ...);
-void AssertVT(VM* vm, bool cond, ValueT* vt, const char* fmt, ...);
-void AssertVT2(VM* vm, bool cond, ValueT* vt, ValueT* vt2, const char* fmt, ...);
-void AssertArg(VM* vm, bool cond, const char* op, ValueT* vt, const char* fmt, ...);
-void AssertArgPair(VM* vm, ValueT* p, const char* op);
-
 void CheckArgFail(VM* vm, const char* op, ValueT* vt, const char* msg);
 #define CheckArg(vm, cond, op, vt, msg) \
   ((void)((cond) || (CheckArgFail((vm), (op), (vt), (msg)), 0)))
