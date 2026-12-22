@@ -58,6 +58,8 @@ enum OPCode {
   OP_RETURN,
 };
 
+#define SCM_NUM_OPCODES ((int)(OP_RETURN) + 1)
+
 #define casecode(OP) case OP
 
 #define code_cons2(A, B, C) CREATE_OPABC(OP_CONSEXT, A, B, C)
