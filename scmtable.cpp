@@ -315,6 +315,20 @@ void HashTableObj::insertkey(ValueT* key, ValueT* val)
   fixfirstfree();
 }
 
+void HashTableObj::reinsert(ValueT* key, ValueT* val)
+{
+  if (isnumi(key))
+  {
+    int k = numi(key);
+    if (1 <= k && k <= sizearray)
+    {
+      array[k - 1] = *val;
+      return;
+    }
+  }
+  insertkey(key, val);
+}
+
 void HashTableObj::set(VM* vm, SymPtr name, ValueT* val)
 {
   ValueT symvt;
@@ -381,12 +395,15 @@ void HashTableObj::set(VM* vm, ValueT* key, ValueT* val)
     return;
   }
 
-  if (newindexfallback(vm, key, val))
+  bool hasmeta = ishashtable(&metatable);
+  if (hasmeta && newindexfallback(vm, key, val))
     return;
 
-  /* A removed key keeps its node as a tombstone (undefined value).  Look it
-     up again: a __newindex procedure may have run and rehashed the table. */
-  slot = rawget(key);
+  /* A removed key keeps its node as a tombstone (undefined value).  Without
+     a metatable the first slot is still valid and gets reused directly; only
+     a __newindex procedure may have rehashed the table, forcing a re-lookup. */
+  if (hasmeta)
+    slot = rawget(key);
   if (slot)
   {
     *slot = *val;
@@ -529,7 +546,7 @@ void HashTableObj::resize(VM* vm, int nasize, int nhsize)
         ValueT k, v;
         setnumi(&k, i + 1);
         v = array[i];
-        set(vm, &k, &v); /* full set path: may land in the array part */
+        reinsert(&k, &v);
       }
     }
     /* shrink the array */
@@ -557,7 +574,7 @@ void HashTableObj::resize(VM* vm, int nasize, int nhsize)
       {
         ValueT k = old->key;
         ValueT v = old->val;
-        set(vm, &k, &v); /* full set path: array candidates re-enter array part */
+        reinsert(&k, &v);
       }
     }
     vm->free(nold, twoto(oldhsize) * sizeof(TableNode));

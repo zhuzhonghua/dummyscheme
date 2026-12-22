@@ -1739,6 +1739,7 @@ protected:
   void initnodes(int size);
   void fixfirstfree();
   void insertkey(ValueT* key, ValueT* val);
+  void reinsert(ValueT* key, ValueT* val);
   void rehash(VM* vm);
   void numuse(int* narray, int* nhash);
   void setarrayvector(VM* vm, int size);
