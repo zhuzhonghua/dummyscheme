@@ -61,10 +61,8 @@ static ValueT scm_stub_vector_ref(VM* vm, ValueT* vec, ValueT* idx)
 
   ArrayObj* arr = arrayref(vec);
   int i = numi(idx);
-  Assert(vm, i < arr->array.n,
-         "vector-ref: index %d is beyond bounds of array: %d",
-         i,
-         arr->array.n);
+  if (i < 0 || i >= arr->array.n)
+    Error(vm, "vector-ref: index %d is beyond bounds of array: %d", i, arr->array.n);
 
   return arr->get(i);
 }
@@ -87,10 +85,8 @@ static ValueT scm_stub_vector_set(VM* vm, ValueT* vec, ValueT* idx, ValueT* obj)
   ArrayObj* arr = arrayref(vec);
   CheckArg(vm, !arr->isimmutable(), "vector-set!", vec, "immutable");
   int i = numi(idx);
-  Assert(vm, i < arr->array.n,
-         "vector-set!: index %d is beyond bounds of array: %d",
-         i,
-         arr->array.n);
+  if (i < 0 || i >= arr->array.n)
+    Error(vm, "vector-set!: index %d is beyond bounds of array: %d", i, arr->array.n);
   arr->set(i, obj);
   return Svoidref;
 }
