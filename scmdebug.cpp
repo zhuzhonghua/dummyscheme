@@ -188,7 +188,7 @@ static int hookeventbit(VM* vm, ValueT* sym, const char* method)
   for (int i = 0; i < hookspeccount; i++)
     if (strcmp(name, hookspecs[i].name) == 0)
       return hookspecs[i].bit;
-  AssertArg(vm, false, method, sym, "unknown hook event");
+  CheckArg(vm, false, method, sym, "unknown hook event");
   return 0;
 }
 
@@ -197,12 +197,12 @@ int SCMDebug::schemehookspec(VM* vm, ValueT* spec)
   static const char* METHOD = "debug-sethook";
   if (issym(spec))
     return hookeventbit(vm, spec, METHOD);
-  AssertVT(vm, SCM::listp(spec), spec,
-           "%s: hook spec must be a symbol or a list of symbols", METHOD);
+  CheckArg(vm, SCM::listp(spec), METHOD, spec,
+           "hook spec must be a symbol or a list of symbols");
   int mask = 0;
   PAIR_FOR(p, spec)
   {
-    AssertArg(vm, issym(Scar(p)), METHOD, Scar(p), "hook event must be a symbol");
+    CheckArg(vm, issym(Scar(p)), METHOD, Scar(p), "hook event must be a symbol");
     mask |= hookeventbit(vm, Scar(p), METHOD);
   }
   return mask;
@@ -546,8 +546,8 @@ static void activelines(VM* vm, LambdaPtr lambda, ValueT* out)
 static ValueT scm_stub_debug_getinfo(VM* vm, ValueT* target)
 {
   static const char* METHOD = "debug-getinfo";
-  AssertArg(vm, isnumi(target) || isclosure(target) || isnativeproc(target),
-            METHOD, target, "not a level or function");
+  CheckArg(vm, isnumi(target) || isclosure(target) || isnativeproc(target),
+           METHOD, target, "not a level or function");
 
   bool levelform = isnumi(target);
   scm_Debug ar;
@@ -621,9 +621,9 @@ static bool funcparamname(ValueT* fn, int n, ValueT* out)
 static ValueT scm_stub_debug_getlocal(VM* vm, ValueT* target, ValueT* index)
 {
   static const char* METHOD = "debug-getlocal";
-  AssertArg(vm, isnumi(target) || isclosure(target) || isnativeproc(target),
-            METHOD, target, "not a level or function");
-  AssertArg(vm, isnumi(index), METHOD, index, "not an integer");
+  CheckArg(vm, isnumi(target) || isclosure(target) || isnativeproc(target),
+           METHOD, target, "not a level or function");
+  CheckArg(vm, isnumi(index), METHOD, index, "not an integer");
   int n = numi(index);
 
   Sgcvar2(vm, name, val);
@@ -650,8 +650,8 @@ static ValueT scm_stub_debug_getlocal(VM* vm, ValueT* target, ValueT* index)
 static ValueT scm_stub_debug_setlocal(VM* vm, ValueT* level, ValueT* index, ValueT* val)
 {
   static const char* METHOD = "debug-setlocal";
-  AssertArg(vm, isnumi(level), METHOD, level, "not a level");
-  AssertArg(vm, isnumi(index), METHOD, index, "not an integer");
+  CheckArg(vm, isnumi(level), METHOD, level, "not a level");
+  CheckArg(vm, isnumi(index), METHOD, index, "not an integer");
   CallFrame* frm = NULL;
   Assert(vm, levelframe(vm, numi(level), &frm), "%s: level out of range", METHOD);
   int n = numi(index);
@@ -736,7 +736,7 @@ static bool outervaluejoin(ValueT* fn1, int n1, ValueT* fn2, int n2)
 static ValueT scm_stub_debug_getoutervalue(VM* vm, ValueT* proc, ValueT* index)
 {
   static const char* METHOD = "debug-getoutervalue";
-  AssertArg(vm, isnumi(index), METHOD, index, "not an integer");
+  CheckArg(vm, isnumi(index), METHOD, index, "not an integer");
   Sgcvar2(vm, name, val);
   if (!getoutervalue(proc, numi(index), name, val))
     return *Sfalseref;
@@ -753,7 +753,7 @@ static ValueT scm_stub_debug_getoutervalue(VM* vm, ValueT* proc, ValueT* index)
 static ValueT scm_stub_debug_setoutervalue(VM* vm, ValueT* proc, ValueT* index, ValueT* val)
 {
   static const char* METHOD = "debug-setoutervalue";
-  AssertArg(vm, isnumi(index), METHOD, index, "not an integer");
+  CheckArg(vm, isnumi(index), METHOD, index, "not an integer");
   Sgcvar1(vm, name);
   if (!setoutervalue(proc, numi(index), name, val))
     return *Sfalseref;
@@ -769,7 +769,7 @@ static ValueT scm_stub_debug_setoutervalue(VM* vm, ValueT* proc, ValueT* index, 
 static ValueT scm_stub_debug_outervalueid(VM* vm, ValueT* proc, ValueT* index)
 {
   static const char* METHOD = "debug-outervalueid";
-  AssertArg(vm, isnumi(index), METHOD, index, "not an integer");
+  CheckArg(vm, isnumi(index), METHOD, index, "not an integer");
   void* id = outervalueid(proc, numi(index));
   Assert(vm, id != NULL, "%s: outer variable index out of range", METHOD);
   ValueT out;
@@ -786,8 +786,8 @@ static ValueT scm_stub_debug_outervaluejoin(VM* vm, ValueT* p1, ValueT* i1,
                                             ValueT* p2, ValueT* i2)
 {
   static const char* METHOD = "debug-outervaluejoin";
-  AssertArg(vm, isnumi(i1), METHOD, i1, "not an integer");
-  AssertArg(vm, isnumi(i2), METHOD, i2, "not an integer");
+  CheckArg(vm, isnumi(i1), METHOD, i1, "not an integer");
+  CheckArg(vm, isnumi(i2), METHOD, i2, "not an integer");
   Assert(vm, outervaluejoin(p1, numi(i1), p2, numi(i2)),
          "%s: outer variable index out of range", METHOD);
   return_void();
@@ -847,7 +847,7 @@ static ValueT scm_stub_debug_traceback(VM* vm, ValueTArgs* args)
   if (p != NULL)
   {
     Assert(vm, scm_args_empty(args), "%s: too much arguments", METHOD);
-    AssertArg(vm, isstr(p), METHOD, p, "not a string");
+    CheckArg(vm, isstr(p), METHOD, p, "not a string");
     buf.put(vtstr(p), vtstrlen(p));
     buf.put('\n');
   }
@@ -890,9 +890,9 @@ static void checkhookarity(VM* vm, ValueT* proc, const char* method)
 static ValueT scm_stub_debug_sethook(VM* vm, ValueT* spec, ValueT* count, ValueT* proc)
 {
   static const char* METHOD = "debug-sethook";
-  AssertArg(vm, isnumi(count), METHOD, count, "not a number");
+  CheckArg(vm, isnumi(count), METHOD, count, "not a number");
   int n = numi(count);
-  AssertArg(vm, n >= 0, METHOD, count, "count must not be negative");
+  CheckArg(vm, n >= 0, METHOD, count, "count must not be negative");
 
   int mask = SCMDebug::schemehookspec(vm, spec);
   if (isfalse(proc) || isnull(proc))
@@ -900,7 +900,7 @@ static ValueT scm_stub_debug_sethook(VM* vm, ValueT* spec, ValueT* count, ValueT
     SCMDebug::clearhook(vm);
     return_void();
   }
-  AssertArg(vm, isclosure(proc) || isnativeproc(proc), METHOD, proc, "not a procedure");
+  CheckArg(vm, isclosure(proc) || isnativeproc(proc), METHOD, proc, "not a procedure");
   checkhookarity(vm, proc, METHOD);
   Assert(vm, !(mask & SCM_MASKCOUNT) || n > 0,
          "%s: the count event needs a positive count", METHOD);
