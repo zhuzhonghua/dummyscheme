@@ -378,8 +378,8 @@ static void cocreate(VM* vm, VM* costk, ValueT* body)
   C0->base = seg->first();
   *C0->base = *body;
   C0->top = C0->base + 1 + lambda->top;
-  Assert(vm, C0->top < C0->seg->end(),
-         "coroutine-create: alloc stack seg error, arity: %d too big", lambda->top);
+  if (C0->top >= C0->seg->end())
+    Error(vm, "coroutine-create: alloc stack seg error, arity: %d too big", lambda->top);
   C0->env = vm->curfrm->env;
   C0->setpc(-1);
   costk->setvoid(C0->base + lambda->argnum + 1, C0->top - 1);
@@ -424,7 +424,8 @@ static ValueT scm_stub_coroutine_running(VM* vm)
 static ValueT scm_stub_error(VM* vm, ValueTArgs* args)
 {
   const static char* METHOD = "error";
-  Assert(vm, !scm_args_empty(args), "%s: needs at least 1 argument", METHOD);
+  if (scm_args_empty(args))
+    Error(vm, "%s: needs at least 1 argument", METHOD);
   Lbuffer buf(vm);
   int n = 0;
   ValueT* arg;
@@ -452,8 +453,8 @@ static ValueT scm_stub_pcall(VM* vm, ValueT* thunk)
 {
   const static char* METHOD = "pcall";
   CheckArg(vm, isclosure(thunk), METHOD, thunk, "not a closure");
-  Assert(vm, closureref(thunk)->lambda->argnum == (closureref(thunk)->lambda->argrest ? 1 : 0),
-         "%s: thunk must take no arguments", METHOD);
+  if (closureref(thunk)->lambda->argnum != (closureref(thunk)->lambda->argrest ? 1 : 0))
+    Error(vm, "%s: thunk must take no arguments", METHOD);
   ReserveStack _reservestk_(vm);
   Sgcvar3(vm, r0, r1, r2);
   TRY {
@@ -474,10 +475,10 @@ static ValueT scm_stub_xpcall(VM* vm, ValueT* thunk, ValueT* handler)
   const static char* METHOD = "xpcall";
   CheckArg(vm, isclosure(thunk), METHOD, thunk, "not a closure");
   CheckArg(vm, isclosure(handler), METHOD, handler, "not a closure");
-  Assert(vm, closureref(thunk)->lambda->argnum == (closureref(thunk)->lambda->argrest ? 1 : 0),
-         "%s: thunk must take no arguments", METHOD);
-  Assert(vm, closureref(handler)->lambda->argnum == (closureref(handler)->lambda->argrest ? 2 : 1),
-         "%s: handler must take exactly 1 argument", METHOD);
+  if (closureref(thunk)->lambda->argnum != (closureref(thunk)->lambda->argrest ? 1 : 0))
+    Error(vm, "%s: thunk must take no arguments", METHOD);
+  if (closureref(handler)->lambda->argnum != (closureref(handler)->lambda->argrest ? 2 : 1))
+    Error(vm, "%s: handler must take exactly 1 argument", METHOD);
   ReserveStack _reservestk_(vm);
   TRY {
     SCM::invokecall(vm, thunk, NULL, 0);

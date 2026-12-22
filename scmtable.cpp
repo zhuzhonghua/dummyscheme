@@ -632,7 +632,8 @@ void SCMTable::set(VM* vm, ValueT* ht, ValueT* key, ValueT* val)
 static ValueT scm_stub_make_hash_table(VM* vm, ValueTArgs* args)
 {
   static const char* METHOD = "make-hash-table";
-  Assert(vm, scm_args_empty(args), "%s: too many arguments", METHOD);
+  if (!scm_args_empty(args))
+    Error(vm, "%s: too many arguments", METHOD);
   return SCMTable::maketable(vm);
 }
 

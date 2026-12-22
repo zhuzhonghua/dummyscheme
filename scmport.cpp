@@ -9,7 +9,8 @@ static OutputPortObj* getoportrest(VM* vm, ValueTArgs* args, const char* METHOD)
   if (ovt == NULL)
     return NULL;
   CheckArg(vm, isoport(ovt), METHOD, ovt, "not a output-port");
-  Assert(vm, scm_args_empty(args), "%s: too much arguments", METHOD);
+  if (!scm_args_empty(args))
+    Error(vm, "%s: too much arguments", METHOD);
   return oportref(ovt);
 }
 
@@ -19,7 +20,8 @@ static InputPortObj* getiportrest(VM* vm, ValueTArgs* args, const char* METHOD)
   if (ivt == NULL)
     return NULL;
   CheckArg(vm, isiport(ivt), METHOD, ivt, "not a input-port");
-  Assert(vm, scm_args_empty(args), "%s: too much arguments", METHOD);
+  if (!scm_args_empty(args))
+    Error(vm, "%s: too much arguments", METHOD);
   return iportref(ivt);
 }
 
