@@ -1440,8 +1440,8 @@ void SCM::list2vector(VM* vm, ValueT* lst, ValueT* out)
 
 void SCM::copystripanno(VM* vm, ValueT* out, ValueT* annos)
 {
-  AssertVT(vm, isnull(annos) || isannotate(annos), annos,
-           "internal error, not annotate %d", vttype(annos));
+  CheckArg(vm, isnull(annos) || isannotate(annos), "copystripanno", annos,
+           "internal error, not annotate");
   if (isnull(annos))
   {
     setnull(out);
@@ -2427,7 +2427,7 @@ static void callwithfile(VM* vm, ValueT* base, int len, CallFileInfo* info, cons
   info->proc = *proc;
   file = &info->file;
   proc = &info->proc;
-  AssertVT(vm, isstr(file), file, "%s: not a string", METHOD);
+  CheckArg(vm, isstr(file), METHOD, file, "not a string");
   if (isnativeproc(proc))
   {
     NativeProcObj* ccproc = nativeprocref(proc);
@@ -2443,7 +2443,7 @@ static void callwithfile(VM* vm, ValueT* base, int len, CallFileInfo* info, cons
            "%s: closure object parameter wrong", METHOD);
   }
   else
-    AssertVT(vm, iscontinuation(proc), proc, "%s: not a closure", METHOD);
+    CheckArg(vm, iscontinuation(proc), METHOD, proc, "not a closure");
 }
 
 static void withinputfromfile(VM* vm, CallFrame* frm, ValueT* base, int* olen, CallAppState* callstate)
@@ -2866,7 +2866,7 @@ static CallComplexAct cocallresume(VM* vm, CallFrame** frm, ValueT** procp, int*
   int n = scm_args_count(vm, &args);
   Assert(vm, n >= 1, "%s: needs at least 1 argument, not %d", METHOD, n);
   coarg = scm_args_next(vm, &args);
-  AssertVT(vm, isstack(coarg), coarg, "%s: not a coroutine", METHOD);
+  CheckArg(vm, isstack(coarg), METHOD, coarg, "not a coroutine");
   costk = stackref(coarg);
   if (costk->state != CO_SUSPENDED)
   {
@@ -4235,7 +4235,7 @@ static bool checkpairform(VM* vm, bool strip, ValueT* val, ValueT* form, ValueT*
   if (iskeyword(carvt, form))
   {
     ValueT* cdrvt = Scdr(val);
-    AssertVT(vm, ispair(cdrvt) && isnull(Scdr(cdrvt)), val, "%s, bad syntax", what);
+    CheckArg(vm, ispair(cdrvt) && isnull(Scdr(cdrvt)), what, val, "bad syntax");
     *out = Scar(cdrvt);
     return true;
   }
@@ -4245,9 +4245,9 @@ static bool checkpairform(VM* vm, bool strip, ValueT* val, ValueT* form, ValueT*
     if (iskeyword(carvt, form))
     {
       ValueT* cdrvt = Scdr(val);
-      AssertVT(vm, isannotate(cdrvt), val, "%s, bad syntax", what);
+      CheckArg(vm, isannotate(cdrvt), what, val, "bad syntax");
       cdrvt = annotatevt(cdrvt);
-      AssertVT(vm, ispair(cdrvt) && isnull(Scdr(cdrvt)), val, "%s, bad syntax", what);
+      CheckArg(vm, ispair(cdrvt) && isnull(Scdr(cdrvt)), what, val, "bad syntax");
       *out = Scar(cdrvt);
       return true;
     }
