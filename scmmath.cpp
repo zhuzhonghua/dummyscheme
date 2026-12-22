@@ -1173,7 +1173,7 @@ static ValueT scm_stub_add(VM* vm, ValueTArgs* args)
 static ValueT scm_stub_subtract(VM* vm, ValueT* p1, ValueTArgs* args)
 {
   static const char* METHOD_NAME = "-";
-  AssertArg(vm, isnumber(p1), METHOD_NAME, p1, " not a number");
+  CheckArg(vm, isnumber(p1), METHOD_NAME, p1, "not a number");
   Sgcvar3(vm, out, np1, np2);
   ValueT* n = scm_args_next(vm, args);
   if (n == NULL)
@@ -1190,7 +1190,7 @@ static ValueT scm_stub_subtract(VM* vm, ValueT* p1, ValueTArgs* args)
     *out = p1;
     while (n != NULL)
     {
-      AssertArg(vm, isnumber(n), METHOD_NAME, n, " not a number");
+      CheckArg(vm, isnumber(n), METHOD_NAME, n, "not a number");
       numsynctype(vm, np1, np2, out, n);
       numsubtract(vm, out, np1, np2);
       n = scm_args_next(vm, args);
@@ -1212,12 +1212,12 @@ static ValueT scm_stub_multiply(VM* vm, ValueTArgs* args)
 
   else
   {
-    AssertArg(vm, isnumber(n), METHOD_NAME, n, " not a number");
+    CheckArg(vm, isnumber(n), METHOD_NAME, n, "not a number");
     Sgcvar2(vm, out, out2);
     *out = n;
     while ((n = scm_args_next(vm, args)) != NULL)
     {
-      AssertArg(vm, isnumber(n), METHOD_NAME, n, " not a number");
+      CheckArg(vm, isnumber(n), METHOD_NAME, n, "not a number");
       nummultiply(vm, out2, out, n);
       *out = out2;
     }
@@ -1228,14 +1228,14 @@ static ValueT scm_stub_multiply(VM* vm, ValueTArgs* args)
 static ValueT scm_stub_divide(VM* vm, ValueT* p1, ValueTArgs* args)
 {
   static const char* METHOD_NAME = "/";
-  AssertArg(vm, isnumber(p1), METHOD_NAME , p1, " not a number");
+  CheckArg(vm, isnumber(p1), METHOD_NAME, p1, "not a number");
   Sgcvar2(vm, out, out2);
   *out = p1;
   ValueT* n;
   while ((n = scm_args_next(vm, args)) != NULL)
   {
-    AssertArg(vm, isnumber(n), METHOD_NAME , n, " not a number");
-    AssertArg(vm, !SCMMath::isnumzero(vm, n), METHOD_NAME , n, " can not be zero");
+    CheckArg(vm, isnumber(n), METHOD_NAME, n, "not a number");
+    CheckArg(vm, !SCMMath::isnumzero(vm, n), METHOD_NAME, n, "can not be zero");
     numdivide(vm, out2, out, n);
     *out = out2;
   }
