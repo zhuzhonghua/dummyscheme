@@ -96,58 +96,97 @@ TableNode* HashTableObj::getfreepos()
   return NULL;
 }
 
-ValueT* HashTableObj::rawget(ValueT* key)
+bool HashTableObj::rawget(ValueT* key, ValueT* out)
 {
   if (isnumi(key))
   {
     int k = numi(key);
     if (1 <= k && k <= sizearray)
-      return &array[k - 1]; /* in the array part (slot may hold undefined) */
+    {
+      *out = array[k - 1]; /* in the array part (slot may hold undefined) */
+      return true;
+    }
   }
   if (!node)
-    return NULL;
+    return false;
   TableNode* n = mainposition(key);
   for (;;)
   {
     if (n->keyundefined())
-      return NULL;
+      return false;
     ValueT nk = n->key();
     if (keyeq(key, &nk))
-      return &n->val;
+    {
+      n->getvalue(out);
+      return true;
+    }
     n = n->nextnode();
     if (!n)
-      return NULL;
+      return false;
   }
 }
 
-ValueT* HashTableObj::rawget(SymPtr key)
+bool HashTableObj::rawget(SymPtr key, ValueT* out)
 {
   if (!node)
-    return NULL;
+    return false;
   TableNode* n = mainposition(key->hash);
   for (;;)
   {
     if (n->keyundefined())
-      return NULL;
-    if (n->u.keyt == VT_REF_SYM && n->u.keyv.p == key)
-      return &n->val;
+      return false;
+    if (n->keyt == VT_REF_SYM && n->keyv.p == key)
+    {
+      n->getvalue(out);
+      return true;
+    }
     n = n->nextnode();
     if (!n)
-      return NULL;
+      return false;
   }
 }
 
-ValueT* HashTableObj::indexfallback(VM* vm, ValueT* key)
+void HashTableObj::rawset(ValueT* key, ValueT* val)
 {
-  if (isundefined(&metatable)) return NULL;
-  if (!ishashtable(&metatable)) return NULL;
+  if (isnumi(key))
+  {
+    int k = numi(key);
+    if (1 <= k && k <= sizearray)
+    {
+      array[k - 1] = *val;
+      return;
+    }
+  }
+  if (!node)
+    return;
+  TableNode* n = mainposition(key);
+  for (;;)
+  {
+    if (n->keyundefined())
+      return;
+    ValueT nk = n->key();
+    if (keyeq(key, &nk))
+    {
+      n->setvalue(val);
+      return;
+    }
+    n = n->nextnode();
+    if (!n)
+      return;
+  }
+}
+
+bool HashTableObj::indexfallback(VM* vm, ValueT* key, ValueT* out)
+{
+  if (isundefined(&metatable)) return false;
+  if (!ishashtable(&metatable)) return false;
   HashTableObj* mt = hashtableref(&metatable);
-  ValueT* idx = mt->rawget(&G(vm)->indexmeta);
-  if (!idx || isundefined(idx)) return NULL;
+  Sgcvar1(vm, idx);
+  if (!mt->rawget(&G(vm)->indexmeta, idx) || isundefined(idx)) return false;
   if (ishashtable(idx))
   {
     HashTableObj* target = hashtableref(idx);
-    return target->get(key);
+    return target->get(key, out);
   }
   if (isclosure(idx) || isnativeproc(idx))
   {
@@ -160,17 +199,19 @@ ValueT* HashTableObj::indexfallback(VM* vm, ValueT* key)
     *keyv = *key;
     ValueT* argv[2] = { selfv, keyv };
     (void) SCM::invokecall(vm, idx, argv, 2);
-    return isundefined(&G(vm)->ac0) ? NULL : &G(vm)->ac0;
+    if (isundefined(&G(vm)->ac0)) return false;
+    *out = G(vm)->ac0;
+    return true;
   }
-  return NULL;
+  return false;
 }
 
 bool HashTableObj::newindexfallback(VM* vm, ValueT* key, ValueT* val)
 {
   if (!ishashtable(&metatable)) return false;
   HashTableObj* mt = hashtableref(&metatable);
-  ValueT* ni = mt->rawget(&G(vm)->newindexmeta);
-  if (!ni || isundefined(ni)) return false;
+  Sgcvar1(vm, ni);
+  if (!mt->rawget(&G(vm)->newindexmeta, ni) || isundefined(ni)) return false;
   if (ishashtable(ni))
   {
     HashTableObj* target = hashtableref(ni);
@@ -192,11 +233,10 @@ bool HashTableObj::newindexfallback(VM* vm, ValueT* key, ValueT* val)
   return false;
 }
 
-ValueT* HashTableObj::get(ValueT* key)
+bool HashTableObj::get(ValueT* key, ValueT* out)
 {
-  ValueT* slot = rawget(key);
-  if (slot && !isundefined(slot)) return slot;
-  return indexfallback(vm, key);
+  if (rawget(key, out) && !isundefined(out)) return true;
+  return indexfallback(vm, key, out);
 }
 
 bool HashTableObj::keyeq(ValueT* a, ValueT* b)
@@ -263,11 +303,13 @@ ValueT HashTableObj::next(VM* vm, ValueT* kv)
   for (i -= sizearray; i < (node ? twoto(lsizenode) : 0); i++)
   {
     TableNode* n = &node[i];
-    if (!n->keyundefined() && !isundefined(&n->val))
+    if (!n->keyundefined() && !n->valueundefined())
     {
       ValueT nk = n->key();
+      ValueT nv;
+      n->getvalue(&nv);
       ValueT out;
-      setpair(&out, SCM::cons(vm, &nk, &n->val));
+      setpair(&out, SCM::cons(vm, &nk, &nv));
       return out;
     }
   }
@@ -303,13 +345,13 @@ void HashTableObj::insertkey(ValueT* key, ValueT* val)
         othern = othern->nextnode();
       othern->linkto(freen);
       *freen = *mp;
-      if (freen->u.next)
+      if (freen->next)
       {
-        freen->u.next += (int)(mp - freen);
-        mp->u.next = 0;
+        freen->next += (int)(mp - freen);
+        mp->next = 0;
       }
       mp->setkeyundefined();
-      setundefined(&mp->val);
+      mp->setvalueundefined();
     }
     else
     {
@@ -319,7 +361,7 @@ void HashTableObj::insertkey(ValueT* key, ValueT* val)
     }
   }
   mp->setkey(key);
-  mp->val = *val;
+  mp->setvalue(val);
   fixfirstfree();
 }
 
@@ -348,10 +390,12 @@ void HashTableObj::set(VM* vm, SymPtr name, ValueT* val)
    set() with the same key reuses the node; a rehash drops it. */
 bool HashTableObj::remove(VM* vm, ValueT* key)
 {
-  ValueT* slot = rawget(key);
-  if (!slot || isundefined(slot))
+  ValueT cur;
+  if (!rawget(key, &cur) || isundefined(&cur))
     return false;
-  setundefined(slot);
+  ValueT undef;
+  setundefined(&undef);
+  rawset(key, &undef);
   GC(vm)->checkBarrier(this);
   return true;
 }
@@ -365,21 +409,10 @@ bool HashTableObj::remove(VM* vm, SymPtr key)
 
 bool HashTableObj::get(SymPtr key, ValueT* out)
 {
-  ValueT* slot = get(key);
-  if (slot)
-    *out = *slot;
-  else
-    setundefined(out);
-  return slot != NULL;
-}
-
-ValueT* HashTableObj::get(SymPtr key)
-{
-  ValueT* slot = rawget(key);
-  if (slot && !isundefined(slot)) return slot;
+  if (rawget(key, out) && !isundefined(out)) return true;
   ValueT keyvt;
   setsym(&keyvt, key);
-  return indexfallback(vm, &keyvt);
+  return indexfallback(vm, &keyvt, out);
 }
 
 void HashTableObj::set(VM* vm, ValueT* key, ValueT* val)
@@ -395,10 +428,11 @@ void HashTableObj::set(VM* vm, ValueT* key, ValueT* val)
   }
 
   /* use rawget, not get(): writing must not follow __index into parent tables. */
-  ValueT* slot = rawget(key);
-  if (slot && !isundefined(slot))
+  ValueT cur;
+  bool found = rawget(key, &cur);
+  if (found && !isundefined(&cur))
   {
-    *slot = *val;
+    rawset(key, val);
     GC(vm)->checkBarrier(this);
     return;
   }
@@ -411,10 +445,10 @@ void HashTableObj::set(VM* vm, ValueT* key, ValueT* val)
      a metatable the first slot is still valid and gets reused directly; only
      a __newindex procedure may have rehashed the table, forcing a re-lookup. */
   if (hasmeta)
-    slot = rawget(key);
-  if (slot)
+    found = rawget(key, &cur);
+  if (found)
   {
-    *slot = *val;
+    rawset(key, val);
     GC(vm)->checkBarrier(this);
     return;
   }
@@ -467,7 +501,7 @@ void HashTableObj::numuse(int* narray, int* nhash)
   while (i--)
   {
     TableNode* n = &node[i];
-    if (!n->keyundefined() && !isundefined(&n->val))
+    if (!n->keyundefined() && !n->valueundefined())
     {
       ValueT nk = n->key();
       int k = arrayindex(&nk);
@@ -579,10 +613,11 @@ void HashTableObj::resize(VM* vm, int nasize, int nhsize)
     for (int i = twoto(oldhsize) - 1; i >= 0; i--)
     {
       TableNode* old = nold + i;
-      if (!old->keyundefined() && !isundefined(&old->val))
+      if (!old->keyundefined() && !old->valueundefined())
       {
         ValueT k = old->key();
-        ValueT v = old->val;
+        ValueT v;
+        old->getvalue(&v);
         reinsert(&k, &v);
       }
     }
@@ -601,9 +636,9 @@ void HashTableObj::initnodes(int size)
 {
   for (int i = 0; i < size; i++)
   {
-    node[i].u.next = 0;
+    node[i].next = 0;
     node[i].setkeyundefined();
-    setundefined(&node[i].val);
+    node[i].setvalueundefined();
   }
 }
 
@@ -624,7 +659,9 @@ void HashTableObj::visit(VM* vm)
       {
         ValueT nk = n->key();
         Check(nk);
-        Check(n->val);
+        ValueT nv;
+        n->getvalue(&nv);
+        Check(nv);
       }
     }
   }
@@ -658,17 +695,17 @@ ValueT SCMTable::ref(VM* vm, ValueT* ht, ValueT* key)
   static const char* METHOD = "hash-table-ref";
   CheckArg(vm, ishashtable(ht), METHOD, ht, "is not a hash-table");
   HashTableObj* table = hashtableref(ht);
-  ValueT* slot = table->get(key);
-  CheckArg(vm, slot && !isundefined(slot), METHOD, key, "key not found");
-  return *slot;
+  ValueT slot;
+  CheckArg(vm, table->get(key, &slot) && !isundefined(&slot), METHOD, key, "key not found");
+  return slot;
 }
 
 bool SCMTable::exists(VM* vm, ValueT* ht, ValueT* key)
 {
   static const char* METHOD = "hash-table-exists?";
   CheckArg(vm, ishashtable(ht), METHOD, ht, "is not a hash-table");
-  ValueT* slot = hashtableref(ht)->get(key);
-  return slot && !isundefined(slot);
+  ValueT slot;
+  return hashtableref(ht)->get(key, &slot) && !isundefined(&slot);
 }
 
 void SCMTable::set(VM* vm, ValueT* ht, ValueT* key, ValueT* val)

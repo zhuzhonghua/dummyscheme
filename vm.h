@@ -1696,33 +1696,30 @@ struct BoxObj : public RefObject {
 #endif
 #define scmtoobig(x) ((((x) - 1) >> SCMMAXBITS) != 0)
 
-struct NodeKeyLayout {
+struct TableNode {
   ValueU v;
   byte t;
   byte keyt;
   int next;
   ValueU keyv;
-};
 
-struct TableNode {
-  union {
-    ValueT val;
-    NodeKeyLayout u;
-  };
-
-  TableNode() { u.v.p = NULL; u.t = 0; u.keyt = 0; u.next = 0; u.keyv.p = NULL; }
+  TableNode() { v.p = NULL; t = 0; keyt = 0; next = 0; keyv.p = NULL; }
   TableNode(const TableNode& o) { memcpy((void*)this, (const void*)&o, sizeof(*this)); }
   TableNode& operator = (const TableNode& o) {
     if (this != &o) memcpy((void*)this, (const void*)&o, sizeof(*this));
     return *this;
   }
 
-  ValueT key() const { ValueT k; k.t = u.keyt; k.v = u.keyv; return k; }
-  void setkey(ValueT* k) { u.keyt = k->t; u.keyv = k->v; }
-  bool keyundefined() const { return u.keyt == VT_UNDEFINED; }
-  void setkeyundefined() { u.keyt = VT_UNDEFINED; }
-  TableNode* nextnode() { return u.next ? this + u.next : NULL; }
-  void linkto(TableNode* n) { u.next = n ? (int)(n - this) : 0; }
+  void getvalue(ValueT* out) const { out->t = t; out->v = v; }
+  void setvalue(ValueT* val) { t = val->t; v = val->v; }
+  bool valueundefined() const { return t == VT_UNDEFINED; }
+  void setvalueundefined() { t = VT_UNDEFINED; }
+  ValueT key() const { ValueT k; k.t = keyt; k.v = keyv; return k; }
+  void setkey(ValueT* k) { keyt = k->t; keyv = k->v; }
+  bool keyundefined() const { return keyt == VT_UNDEFINED; }
+  void setkeyundefined() { keyt = VT_UNDEFINED; }
+  TableNode* nextnode() { return next ? this + next : NULL; }
+  void linkto(TableNode* n) { next = n ? (int)(n - this) : 0; }
 };
 
 class HashTableObj : public RefObject {
@@ -1736,8 +1733,7 @@ public:
 
   GetSize(HashTableObj)
 
-  ValueT* get(ValueT* key);
-  ValueT* get(SymPtr key);
+  bool get(ValueT* key, ValueT* out);
   bool get(SymPtr key, ValueT* out);
   void set(VM* vm, ValueT* key, ValueT* val);
   void set(VM* vm, SymPtr sym, ValueT* val);
@@ -1771,11 +1767,12 @@ protected:
   static int log2i(int x);
 
   /* raw lookup: this table only, no metatable recursion */
-  ValueT* rawget(ValueT* key);
-  ValueT* rawget(SymPtr key);
+  bool rawget(ValueT* key, ValueT* out);
+  bool rawget(SymPtr key, ValueT* out);
+  void rawset(ValueT* key, ValueT* val);
   /* follow metatable.__index (table or procedure); a procedure returning
      the undefined value means the key stays absent */
-  ValueT* indexfallback(VM* vm, ValueT* key);
+  bool indexfallback(VM* vm, ValueT* key, ValueT* out);
   /* follow metatable.__newindex (table or procedure); returns true if handled
      (a procedure returning #f declines the write) */
   bool newindexfallback(VM* vm, ValueT* key, ValueT* val);

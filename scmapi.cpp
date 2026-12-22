@@ -509,12 +509,12 @@ ValueT scm_table_ref(VM* vm, ValueT* tbl, ValueT* key)
     return *Svoidref;
   }
   HashTableObj* t = hashtableref(tbl);
-  ValueT* slot = t->get(key);
-  if (!slot || isundefined(slot))
+  ValueT slot;
+  if (!t->get(key, &slot) || isundefined(&slot))
   {
     apierr(vm, "key not found");
   }
-  return *slot;
+  return slot;
 }
 
 ValueT scm_table_get(VM* vm, ValueT* tbl, ValueT* key)
@@ -525,12 +525,12 @@ ValueT scm_table_get(VM* vm, ValueT* tbl, ValueT* key)
     return *Snullref;
   }
   HashTableObj* t = hashtableref(tbl);
-  ValueT* slot = t->get(key);
-  if (!slot || isundefined(slot))
+  ValueT slot;
+  if (!t->get(key, &slot) || isundefined(&slot))
   {
     return *Snullref;
   }
-  return *slot;
+  return slot;
 }
 
 // ---------- error ----------
@@ -674,8 +674,8 @@ ValueT scm_registry_get(VM* vm, const char* name)
 {
   Sgcvar1(vm, key);
   *key = scm_make_string(vm, name, (int)strlen(name));
-  ValueT* v = hashtableref(&G(vm)->registry)->get(key);
-  return v ? *v : *Snullref;  /* null when absent */
+  ValueT v;
+  return hashtableref(&G(vm)->registry)->get(key, &v) ? v : *Snullref;  /* null when absent */
 }
 
 void scm_registry_unset(VM* vm, const char* name)
@@ -701,9 +701,8 @@ ValueT scm_get_global(VM* vm, const char* name)
   Sgcvar1(vm, symv);
   SymPtr sym = Intern(vm)->internsym(name, (int)strlen(name));
   setsym(symv, sym);
-  ValueT* slot = GEnv(vm)->get(symv);
   ValueT v;
-  if (slot) v = *slot; else setundefined(&v);
+  if (!GEnv(vm)->get(symv, &v)) setundefined(&v);
   return isundefined(&v) ? *Snullref : v;  /* null when not defined, like the registry API */
 }
 
@@ -888,8 +887,8 @@ const char* scm_userdata_typename(VM* vm, ValueT* p)
     {
       ValueT namekey;
       setstr(&namekey, vm->strintern("__name", 6));
-      ValueT* slot = hashtableref(&ud->metatable)->get(&namekey);
-      if (slot && isstr(slot)) return strref(slot)->str;
+      ValueT slot;
+      if (hashtableref(&ud->metatable)->get(&namekey, &slot) && isstr(&slot)) return strref(&slot)->str;
     }
   }
   return "userdata";

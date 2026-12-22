@@ -3648,8 +3648,8 @@ void GlobalVM::regNative(const char* name, CProc f, int argn, bool rest)
   VM* vm = mainstk();
   ValueT symvt;
   SymPtr sym = getintern()->internsym(name, &symvt);
-  ValueT* existing = getgenv()->get(&symvt);
-  if (existing != NULL)
+  ValueT existing;
+  if (getgenv()->get(&symvt, &existing))
     Error(vm, "key already exists %s", name);
   Sgcvar1(this, cf);
   setnativeproc(cf, Sr4(vm, NativeProcObj, sym, f, argn, rest));
@@ -3664,8 +3664,8 @@ void GlobalVM::regComplex(const char* name, int id)
     Error(vm, "wrong id of complex proc %d", id);
   ValueT symvt;
   SymPtr sym = getintern()->internsym(name, &symvt);
-  ValueT* existing = getgenv()->get(&symvt);
-  if (existing != NULL)
+  ValueT existing;
+  if (getgenv()->get(&symvt, &existing))
     Error(vm, "key already exists %s", name);
   Sgcvar1(this, cf);
   setnativeproc(cf, Sr2(this, NativeProcObj, sym, id));
@@ -4157,8 +4157,8 @@ ValueT GlobalVM::call(const char* name, ValueT** argv, int argc)
   ReserveStack _reservestk_(vm);
   ValueT symvt;
   SymPtr sym = strintern(name, &symvt);
-  ValueT* proc = getgenv()->get(&symvt);
-  if (proc == NULL)
+  Sgcvar1(vm, proc);
+  if (!getgenv()->get(&symvt, proc))
     Error(vm, "undefined global var %s", name);
   if (iscontinuation(proc))
     Error(vm, "call: continuation %s not supported", name);
@@ -4396,8 +4396,8 @@ void VM::printvalue0(OutputPortObj* oport, ValueT* val, bool stripanno)
     {
       ValueT namekey;
       setstr(&namekey, this->strintern("__name", 6));
-      ValueT* slot = hashtableref(&ud->metatable)->get(&namekey);
-      if (slot && isstr(slot)) name = strref(slot)->str;
+      ValueT slot;
+      if (hashtableref(&ud->metatable)->get(&namekey, &slot) && isstr(&slot)) name = strref(&slot)->str;
     }
     if (name)
       snprintf(buf, sizeof(buf), "#<%s %p>", name, ud->ptr);

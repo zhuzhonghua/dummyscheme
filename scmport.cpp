@@ -145,9 +145,9 @@ static ValueT require_cache(VM* vm)
                             (int)strlen(REQUIRE_CACHE_KEY)));
 
   HashTableObj* reg = hashtableref(&G(vm)->registry);
-  ValueT* slot = reg->get(key);
-  if (slot && ishashtable(slot))
-    return *slot;
+  ValueT slot;
+  if (reg->get(key, &slot) && ishashtable(&slot))
+    return slot;
 
   Sgcvar1(vm, tbl);
   sethashtable(tbl, Sr1(vm, HashTableObj, vm));
@@ -201,9 +201,9 @@ static ValueT require_get_path(VM* vm)
   Sgcvar1(vm, key);
   setstr(key, vm->strintern(REQUIRE_PATH_KEY,
                             (int)strlen(REQUIRE_PATH_KEY)));
-  ValueT* slot = hashtableref(&G(vm)->registry)->get(key);
-  if (slot && isstr(slot))
-    return *slot;
+  ValueT slot;
+  if (hashtableref(&G(vm)->registry)->get(key, &slot) && isstr(&slot))
+    return slot;
 
   const char* path = getenv("SCHEME_PATH");
   if (path == NULL)
@@ -270,9 +270,9 @@ static ValueT scm_stub_require(VM* vm, ValueT* p)
   *cache = require_cache(vm);
   setstr(key, vm->strintern(name, (int)strlen(name)));
 
+  Sgcvar1(vm, hit);
   HashTableObj* tab = hashtableref(cache);
-  ValueT* hit = tab->get(key);
-  if (hit)
+  if (tab->get(key, hit))
   {
     if (isfalse(hit))
       Error(vm, "require: cyclic dependency while loading '%s'", name);

@@ -1037,9 +1037,9 @@ SyntaxPtr SCompiler::getsyntax0(SymPtr symtype)
   {
     /* The env is either the global table or a table whose __index points at
        it, so one lookup covers both the local and the inherited macros. */
-    ValueT* syntaxvt = env->get(symtype);
-    if (syntaxvt && issyntax(syntaxvt))
-      syntax = syntaxref(syntaxvt);
+    ValueT syntaxvt;
+    if (env->get(symtype, &syntaxvt) && issyntax(&syntaxvt))
+      syntax = syntaxref(&syntaxvt);
   }
   return syntax;
 }
