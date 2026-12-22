@@ -5,26 +5,26 @@ namespace Scheme {
 
 static ValueT scm_stub_cdr(VM* vm, ValueT* p)
 {
-  AssertArgPair(vm, p, "cdr");
+  CheckArg(vm, ispair(p), "cdr", p, "not a pair");
   return Scdr(p);
 }
 
 static ValueT scm_stub_set_cdr(VM* vm, ValueT* p, ValueT* pd)
 {
-  AssertArgPair(vm, p, "set-cdr!");
+  CheckArg(vm, ispair(p), "set-cdr!", p, "not a pair");
   pairref(p)->cdr(pd);
   return Svoidref;
 }
 
 static ValueT scm_stub_car(VM* vm, ValueT* p)
 {
-  AssertArgPair(vm, p, "car");
+  CheckArg(vm, ispair(p), "car", p, "not a pair");
   return Scar(p);
 }
 
 static ValueT scm_stub_set_car(VM* vm, ValueT* p, ValueT* pd)
 {
-  AssertArgPair(vm, p, "set-car!");
+  CheckArg(vm, ispair(p), "set-car!", p, "not a pair");
   pairref(p)->car(pd);
   return Svoidref;
 }
@@ -32,9 +32,9 @@ static ValueT scm_stub_set_car(VM* vm, ValueT* p, ValueT* pd)
 
 #define CARCDR2(NAME, A, B)                           \
 static ValueT scm_stub_ ## NAME (VM* vm, ValueT* p) { \
-  AssertArgPair(vm, p, #NAME);                        \
+  CheckArg(vm, ispair(p), #NAME, p, "not a pair");    \
   p = B (p);                                          \
-  AssertArgPair(vm, p, #NAME);                        \
+  CheckArg(vm, ispair(p), #NAME, p, "not a pair");    \
   return A (p);                                       \
 }
 
@@ -45,11 +45,11 @@ CARCDR2(cddr, Scdr, Scdr)
 
 #define CARCDR3(NAME, A, B, C)                        \
 static ValueT scm_stub_ ## NAME (VM* vm, ValueT* p) { \
-  AssertArgPair(vm, p, #NAME);                        \
+  CheckArg(vm, ispair(p), #NAME, p, "not a pair");    \
   p = C (p);                                          \
-  AssertArgPair(vm, p, #NAME);                        \
+  CheckArg(vm, ispair(p), #NAME, p, "not a pair");    \
   p = B (p);                                          \
-  AssertArgPair(vm, p, #NAME);                        \
+  CheckArg(vm, ispair(p), #NAME, p, "not a pair");    \
   return A (p);                                       \
 }
 
@@ -64,13 +64,13 @@ CARCDR3(cdddr, Scdr, Scdr, Scdr)
 
 #define CARCDR4(NAME, A, B, C, D)                     \
 static ValueT scm_stub_ ## NAME (VM* vm, ValueT* p) { \
-  AssertArgPair(vm, p, #NAME);                        \
+  CheckArg(vm, ispair(p), #NAME, p, "not a pair");    \
   p = D (p);                                          \
-  AssertArgPair(vm, p, #NAME);                        \
+  CheckArg(vm, ispair(p), #NAME, p, "not a pair");    \
   p = C (p);                                          \
-  AssertArgPair(vm, p, #NAME);                        \
+  CheckArg(vm, ispair(p), #NAME, p, "not a pair");    \
   p = B (p);                                          \
-  AssertArgPair(vm, p, #NAME);                        \
+  CheckArg(vm, ispair(p), #NAME, p, "not a pair");    \
   return A (p);                                       \
 }
 
