@@ -6,7 +6,7 @@ namespace Scheme {
 static ValueT scm_stub_make_string(VM* vm, ValueT* p, ValueTArgs* args)
 {
   static const char* METHOD = "make-string";
-  AssertVT(vm, isnumi(p), p, "%s:not a number", METHOD);
+  CheckArg(vm, isnumi(p), METHOD, p, "not a number");
   int n = numi(p);
   StrObj* ptr = NULL;
   ValueT* fill = scm_args_next(vm, args);
@@ -14,8 +14,8 @@ static ValueT scm_stub_make_string(VM* vm, ValueT* p, ValueTArgs* args)
     ptr = vm->strintern(n);
   else
   {
-    AssertVT(vm, ischar(fill), fill, "%s: not a char", METHOD);
-    AssertVT(vm, scm_args_empty(args), fill, "%s: to many arguments", METHOD);
+    CheckArg(vm, ischar(fill), METHOD, fill, "not a char");
+    CheckArg(vm, scm_args_empty(args), METHOD, fill, "to many arguments");
     ptr = vm->strintern(n, vtchar(fill));
   }
   ValueT out;
@@ -133,8 +133,8 @@ static ValueT scm_stub_substring(VM* vm, ValueT* p, ValueT* start, ValueT* end)
   int istart = numi(start);
   int iend = numi(end);
 
-  Assert(vm, 0 <= istart && istart <= iend && iend <= Sslen(pstr),
-         "substring: out of range start:%d end:%d", istart, iend);
+  if (istart < 0 || istart > iend || iend > Sslen(pstr))
+    Error(vm, "substring: out of range start:%d end:%d", istart, iend);
 
   int len = iend - istart;
   StrObj* ptr = vm->strintern(pstr->str+istart, len);
@@ -159,7 +159,7 @@ static ValueT scm_stub_string_ref(VM* vm, ValueT* p, ValueT* k)
   CheckArg(vm, isnumi(k), "string-ref", k, "not an integer");
 
   StrObj* pstr = strref(p);
-  AssertVT2(vm, numi(k) < Sslen(pstr), p, k, "string-ref: out of range");
+  CheckArg(vm, numi(k) >= 0 && numi(k) < Sslen(pstr), "string-ref", k, "out of range");
 
   ValueT out;
   setchar(&out, pstr->str[numi(k)]);
@@ -173,8 +173,8 @@ static ValueT scm_stub_string_set(VM* vm, ValueT* p, ValueT* k, ValueT* ch)
   CheckArg(vm, ischar(ch), "string-set!", ch, "not a char");
 
   StrObj* pstr = strref(p);
-  AssertVT(vm, !pstr->isimmutable(), p, "string-set!: immutable");
-  AssertVT2(vm, numi(k) < Sslen(pstr), p, k, "string-set!: out of range");
+  CheckArg(vm, !pstr->isimmutable(), "string-set!", p, "immutable");
+  CheckArg(vm, numi(k) >= 0 && numi(k) < Sslen(pstr), "string-set!", k, "out of range");
 
   pstr->str[numi(k)] = vtchar(ch);
 
@@ -300,8 +300,8 @@ static ValueT scm_stub_int_tochar(VM* vm, ValueT* p)
   CheckArg(vm, isnumi(p), "integer->char", p, "not an integer");
 
   const int n = numi(p);
-  AssertArg(vm, n >= SCM_CHAR_MIN && n <= SCM_CHAR_MAX, "integer->char", p,
-            "not in char range [%d, %d]", SCM_CHAR_MIN, SCM_CHAR_MAX);
+  if (n < SCM_CHAR_MIN || n > SCM_CHAR_MAX)
+    Error(vm, "integer->char: not in char range [%d, %d]", SCM_CHAR_MIN, SCM_CHAR_MAX);
   ValueT out;
   setchar(&out, (uchar)n);
   return out;
@@ -1186,14 +1186,16 @@ static ValueT scm_stub_string_byte(VM* vm, ValueT* p, ValueTArgs* args)
     {
       CheckArg(vm, isnumi(jvt), METHOD, jvt, "not an integer");
       j = numi(jvt);
-      Assert(vm, scm_args_empty(args), METHOD, " too many arguments");
+      if (!scm_args_empty(args))
+        Error(vm, "%s: too many arguments", METHOD);
     }
   }
   if (i < 0)
     i = s->len + i;
   if (j < 0)
     j = s->len + j;
-  Assert(vm, 0 <= i && i < s->len && i <= j, "%s: illegal index", METHOD);
+  if (i < 0 || i >= s->len || i > j)
+    Error(vm, "%s: illegal index", METHOD);
   if (j >= s->len)
     j = s->len - 1;   /* clamp to last byte */
   Sgcvar1(vm, lst);
