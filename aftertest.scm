@@ -1329,7 +1329,7 @@
 (check 'xpcall-error-args (xpcall (lambda () (error "a" "b" 42)) (lambda (e) e))
        "a b 42")
 (check 'xpcall-write-obj (xpcall (lambda () (error '(1 2))) (lambda (e) e)) "(1 2)")
-(check 'xpcall-internal (xpcall (lambda () (car 1)) (lambda (e) e)) "car: not a pair")
+(check 'xpcall-internal (xpcall (lambda () (car 1)) (lambda (e) e)) "car: not a pair (got number: 1)")
 (check 'xpcall-nested
        (xpcall (lambda ()
                  (xpcall (lambda () (error "inner"))
@@ -1361,7 +1361,7 @@
 ;; xpcall requires closures / arity
 (check 'xpcall-nonclosure
        (xpcall (lambda () (xpcall 1 (lambda (e) e))) (lambda (e) e))
-       "xpcall: not a closure")
+       "xpcall: not a closure (got number: 1)")
 (check 'xpcall-thunk-arity
        (xpcall (lambda () (xpcall (lambda (x) x) (lambda (e) e))) (lambda (e) e))
        "xpcall: thunk must take no arguments")
@@ -1392,7 +1392,7 @@
 (check 'pcall-ok (pcall (lambda () 42)) '(#t . 42))
 (check 'pcall-ok-list (pcall (lambda () (list 1 2 3))) '(#t 1 2 3))
 (check 'pcall-err (pcall (lambda () (error "boom"))) '(#f . "boom"))
-(check 'pcall-internal (pcall (lambda () (car 1))) '(#f . "car: not a pair"))
+(check 'pcall-internal (pcall (lambda () (car 1))) '(#f . "car: not a pair (got number: 1)"))
 (check 'pcall-recover
        (begin
          (pcall (lambda () (error "x")))
@@ -1400,7 +1400,7 @@
        '(#t . 3))
 (check 'pcall-nonclosure
        (xpcall (lambda () (pcall 7)) (lambda (e) e))
-       "pcall: not a closure")
+       "pcall: not a closure (got number: 7)")
 (check 'pcall-thunk-arity
        (xpcall (lambda () (pcall (lambda (x) x))) (lambda (e) e))
        "pcall: thunk must take no arguments")
@@ -1671,10 +1671,10 @@
 ;; require accepts a string only.
 (check 'require-non-string
        (xpcall (lambda () (require 'require-test.a)) (lambda (e) e))
-       "require: not a string")
+       "require: not a string (got symbol: require-test.a)")
 (check 'require-path-non-string
        (xpcall (lambda () (require-path! 'x)) (lambda (e) e))
-       "require-path!: not a string")
+       "require-path!: not a string (got symbol: x)")
 
 (require-path! require-test-orig-path)
 
