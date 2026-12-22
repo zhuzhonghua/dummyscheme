@@ -980,7 +980,7 @@ void Interns::rehash(int oldl, int newl)
     {
       bnext = b->gcnxt;
 
-      int idx = ((SymPtr)b)->hash % newl;
+      uint idx = ((SymPtr)b)->hash % newl;
       b->gcnxt = bucketlist[idx];
       bucketlist[idx] = (SymPtr)b;
     }
@@ -3927,19 +3927,19 @@ void GlobalVM::memoryerror()
   throw MEMERRMSG;  /* too early: init() has not interned the text yet */
 }
 
-StrObj* GlobalVM::newstr(int len, int h)
+StrObj* GlobalVM::newstr(int len, uint h)
 {
   int size = StrObj::totalsize(len);
   return new (alloc(size)) StrObj(len, h);
 }
 
-StrObj* GlobalVM::newstr(char c, int len, int h)
+StrObj* GlobalVM::newstr(char c, int len, uint h)
 {
   int size = StrObj::totalsize(len);
   return new (alloc(size)) StrObj(c, len, h);
 }
 
-StrObj* GlobalVM::newstr(const char* str, int len, int h)
+StrObj* GlobalVM::newstr(const char* str, int len, uint h)
 {
   int size = StrObj::totalsize(len);
   return new (alloc(size)) StrObj(str, len, h);
@@ -4015,7 +4015,7 @@ StrObj* GlobalVM::strintern(const char* str)
 
 StrObj* GlobalVM::ninstrintern(const char* str, int len)
 {
-  return (StrObj*)getobjgroup()->recobj(newstr(str, len, -1));
+  return (StrObj*)getobjgroup()->recobj(newstr(str, len, ~(uint)0));
 }
 
 StrObj* GlobalVM::errvalue(const char* err)
@@ -4035,12 +4035,12 @@ StrObj* GlobalVM::strintern(const char* str, int len)
 
 StrObj* GlobalVM::strintern(int len)
 {
-  return (StrObj*)getobjgroup()->recobj(newstr(len, -1));
+  return (StrObj*)getobjgroup()->recobj(newstr(len, ~(uint)0));
 }
 
 StrObj* GlobalVM::strintern(int len, char c)
 {
-  return (StrObj*)getobjgroup()->recobj(newstr(c, len, -1));
+  return (StrObj*)getobjgroup()->recobj(newstr(c, len, ~(uint)0));
 }
 
 const char* GlobalVM::gettopsource()

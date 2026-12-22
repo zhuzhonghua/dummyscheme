@@ -883,15 +883,15 @@ struct NumBigObj : public RefObject {
 };
 
 struct StrObj : public RefObject {
-  StrObj(const char* s, int n, int h): len(n), hash(h) {
+  StrObj(const char* s, int n, uint h): len(n), hash(h) {
     memcpy(str, s, n);
     str[n] = '\0';
   }
-  StrObj(char c, int n, int h): len(n), hash(h) {
+  StrObj(char c, int n, uint h): len(n), hash(h) {
     memset(str, c, n);
     str[n] = '\0';
   }
-  StrObj(int n, int h): len(n), hash(h) {
+  StrObj(int n, uint h): len(n), hash(h) {
     str[n] = '\0';
   }
 
@@ -909,7 +909,7 @@ struct StrObj : public RefObject {
   virtual int getsize() { return totalsize(len); }
 
   int len;
-  int hash;
+  uint hash;
 
   char str[1];
 };
@@ -1537,9 +1537,9 @@ protected:
   ScmAlloc frealloc;
   void* allocud;  /* opaque allocator context */
 public:
-  StrObj* newstr(const char* str, int len, int h);
-  StrObj* newstr(char c, int len, int h);
-  StrObj* newstr(int len, int h);
+  StrObj* newstr(const char* str, int len, uint h);
+  StrObj* newstr(char c, int len, uint h);
+  StrObj* newstr(int len, uint h);
   NumBigObj* newnumbig(int, char);
   ByteVectorPtr newbytevector(int n);
 public:
