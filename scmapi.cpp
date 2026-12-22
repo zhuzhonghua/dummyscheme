@@ -641,8 +641,8 @@ ValueT scm_compile(VM* vm, const char* s, int len)
 
 ValueT scm_compile(VM* vm, ValueT* env, const char* s, int len)
 {
-  Assert(vm, env != NULL && ishashtable(env), "compile: env is not a hash-table");
-  Assert(vm, hashtableref(env) != G(vm)->getgenv(), "compile: env cannot be the global env");
+  CheckCond(vm, env != NULL && ishashtable(env), "compile: env is not a hash-table");
+  CheckCond(vm, hashtableref(env) != G(vm)->getgenv(), "compile: env cannot be the global env");
   Sgcvar1(vm, mt);
   sethashtable(mt, Sr1(vm, HashTableObj, vm));
   hashtableref(mt)->set(vm, &G(vm)->indexmeta, G(vm)->getgenvref());

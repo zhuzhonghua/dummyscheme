@@ -1031,7 +1031,7 @@ inline int scm_args_count(VM* vm, const ValueTArgs* args)
   if (args->tail == NULL)
     return n;
   int tailn = SCM::thlength(args->tail);
-  Assert(vm, tailn >= 0, "internal error, argument tail is not a proper list");
+  CheckCond(vm, tailn >= 0, "internal error, argument tail is not a proper list");
   return n + tailn;
 }
 
