@@ -1684,7 +1684,7 @@ void SyntaxRules::shrink(VM* vm)
 void SyntaxRules::addlits(VM* vm, SymPtr lit, ValueT* expr)
 {
   PAIR_FOR(p, &literals)
-    AssertVT(vm, lit != symref(Scar(p)), expr, "multiple literals %s", Ssstr(lit));
+    CheckArg(vm, lit != symref(Scar(p)), Ssstr(lit), expr, "multiple literals");
   ValueT symlit;
   setsym(&symlit, lit);
   setpair(&literals, SCM::cons(vm, &symlit, &literals));
